@@ -1,2 +1,4 @@
 artifacts/flask-backend/gpt2_model/checkpoint-200/model.safetensors filter=lfs diff=lfs merge=lfs -text
 artifacts/flask-backend/gpt2_model/checkpoint-200/optimizer.pt filter=lfs diff=lfs merge=lfs -text
+artifacts/flask-backend/gpt2_model/checkpoint-400/model.safetensors filter=lfs diff=lfs merge=lfs -text
+artifacts/flask-backend/gpt2_model/checkpoint-400/optimizer.pt filter=lfs diff=lfs merge=lfs -text

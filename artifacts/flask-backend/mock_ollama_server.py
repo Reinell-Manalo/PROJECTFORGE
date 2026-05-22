@@ -246,6 +246,30 @@ def _generate(system: str, user_msg: str) -> str:
         top = careers[0] if careers else "your top career"
         msg_lower = user_msg.lower()
 
+        _CAREER_LIST_TRIGGERS = (
+            "what careers", "which careers", "available careers", "career options",
+            "career paths", "all careers", "career list", "recommended careers",
+            "suggest careers", "any careers", "what jobs", "job options",
+            "what can i be", "what fields",
+        )
+        if any(t in msg_lower for t in _CAREER_LIST_TRIGGERS):
+            all_careers = (
+                "Bioinformatics Specialist, Biomedical Researcher, Brand Identity Specialist, "
+                "Business Intelligence Architect, Clinical Data Manager, Cloud Solutions Architect, "
+                "Community Relations Manager, Corporate Trainer, Creative Director, "
+                "Customer Success Director, Cybersecurity Analyst, Data Engineer, Data Scientist, "
+                "Devops Engineer, Digital Marketing Strategist, Environmental Scientist, "
+                "Financial Analyst, Full-Stack Developer, Human Resources Manager, "
+                "Machine Learning Engineer, Management Consultant, Multimedia Animator, "
+                "Product Designer, Product Manager, Quantitative Analyst, R&D Chemist, "
+                "Seo Manager, Software Engineer, Talent Acquisition Specialist, Ui/Ux Designer"
+            )
+            top_str = f" Based on your profile, **{top}** is your strongest fit." if top != "your top career" else ""
+            return (
+                f"Our database covers 30 career paths: {all_careers}.{top_str} "
+                "Would you like to know more about any of them? Just ask!"
+            )
+
         if any(w in msg_lower for w in ["salary", "pay", "earn", "money", "income"]):
             return (
                 f"{top} roles typically offer competitive salaries that vary widely by location, "

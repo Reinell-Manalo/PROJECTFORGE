@@ -40,6 +40,14 @@ def _build_career_index(df):
     return career_map
 
 
+def get_all_careers() -> list[str]:
+    """Return sorted list of all unique career names from the dataset."""
+    global _career_index
+    if _career_index is None:
+        load_model()
+    return sorted(_career_index.keys())
+
+
 def load_model():
     global _df, _vectorizer, _tfidf_matrix, _career_index
 

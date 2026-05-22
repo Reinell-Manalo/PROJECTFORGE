@@ -1,7 +1,7 @@
 import os
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from ml_engine import load_model, predict_careers, get_career_context
+from ml_engine import load_model, predict_careers, get_career_context, get_all_careers
 import ollama_engine as llm
 
 app = Flask(__name__)
@@ -223,6 +223,46 @@ def has_real_hobbies(parsed: list) -> bool:
     return _has_real_items(parsed, _HOBBY_TOKENS)
 
 
+_CAREER_LIST_TRIGGERS = (
+    "what careers", "what career", "which careers", "which career",
+    "available careers", "career options", "career paths", "career list",
+    "all careers", "list careers", "list of careers", "show careers",
+    "recommended careers", "recommend careers", "suggest careers",
+    "any careers", "what jobs", "job options", "job paths", "all jobs",
+    "what can i be", "what can i become", "what fields", "career suggestions",
+)
+
+
+def is_asking_about_careers(msg: str) -> bool:
+    """Return True when the user is asking to see available career options."""
+    ml = msg.lower()
+    return any(t in ml for t in _CAREER_LIST_TRIGGERS)
+
+
+def career_list_response(state: str, predictions: list | None = None) -> str:
+    """Build a response listing all careers from the dataset."""
+    careers = get_all_careers()
+    career_str = ", ".join(careers)
+    count = len(careers)
+    if state == "done" and predictions:
+        top = predictions[0]["career"] if predictions else "your top match"
+        pct = predictions[0]["match_percentage"] if predictions else 0
+        return (
+            f"Our database covers {count} career paths:\n\n"
+            f"{career_str}.\n\n"
+            f"Based on your profile, **{top}** is your best fit at {pct}% match. "
+            "Want to know more about any of these careers? Just ask!"
+        )
+    steps_left = {"skills": "your skills, interests, and hobbies",
+                  "interests": "your interests and hobbies",
+                  "hobbies": "your hobbies"}.get(state, "a few more details")
+    return (
+        f"Great question! Our database covers {count} career paths:\n\n"
+        f"{career_str}.\n\n"
+        f"Share {steps_left} and I'll show you exactly which ones match your profile best!"
+    )
+
+
 def clarify_response(state: str, user_message: str) -> str:
     """A concise, friendly redirect when the user typed a question instead of list items."""
     labels = {"skills": ("skills", "Python, Data Analysis, or Project Management"),
@@ -248,6 +288,11 @@ def clarify_response(state: str, user_message: str) -> str:
 def health():
     ollama_ok = llm.is_available()
     return jsonify({"status": "ok", "ollama": ollama_ok, "model": llm.OLLAMA_MODEL})
+
+
+@app.route("/careers", methods=["GET"])
+def careers():
+    return jsonify({"careers": get_all_careers(), "total": len(get_all_careers())})
 
 
 @app.route("/career-info", methods=["POST"])
@@ -281,6 +326,8 @@ def chat():
     # ── SKILLS ────────────────────────────────────────────────────────────────
     if state == "skills":
         parsed = parse_list_input(user_message)
+        if user_message and is_asking_about_careers(user_message):
+            return jsonify({"response": career_list_response("skills"), "state": "skills", "collected": collected, "predictions": None})
         if user_message and is_social(user_message):
             return jsonify({"response": social_response("skills"), "state": "skills", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
@@ -300,6 +347,8 @@ def chat():
     # ── INTERESTS ─────────────────────────────────────────────────────────────
     if state == "interests":
         parsed = parse_list_input(user_message)
+        if user_message and is_asking_about_careers(user_message):
+            return jsonify({"response": career_list_response("interests"), "state": "interests", "collected": collected, "predictions": None})
         if user_message and is_social(user_message):
             return jsonify({"response": social_response("interests"), "state": "interests", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
@@ -319,6 +368,8 @@ def chat():
     # ── HOBBIES ───────────────────────────────────────────────────────────────
     if state == "hobbies":
         parsed = parse_list_input(user_message)
+        if user_message and is_asking_about_careers(user_message):
+            return jsonify({"response": career_list_response("hobbies"), "state": "hobbies", "collected": collected, "predictions": None})
         if user_message and is_social(user_message):
             return jsonify({"response": social_response("hobbies"), "state": "hobbies", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
@@ -369,8 +420,15 @@ def chat():
                 "predictions": None,
             })
 
-        # Answer follow-up questions using the LLM with career context
         predictions = llm.get_stored_predictions(session_id)
+
+        # Show full career list when user asks about available careers
+        if is_asking_about_careers(user_message):
+            response = career_list_response("done", predictions)
+            llm.add_to_history(session_id, "assistant", response)
+            return jsonify({"response": response, "state": "done", "collected": collected, "predictions": None})
+
+        # Answer follow-up questions using the LLM with career context
         llm.add_to_history(session_id, "user", user_message)
         response = (llm.respond_to_followup(session_id, user_message, collected, predictions) if use_llm else None) \
                    or ("Your career recommendations are shown on the right. "

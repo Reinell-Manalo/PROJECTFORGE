@@ -106,10 +106,34 @@ def _generate(system: str, user_msg: str) -> str:
         skills_raw = _extract(r"just shared their skills:\s*([^\n.]+)", system)
         skills = _list_from(skills_raw) if skills_raw else _list_from(user_msg)
 
-        # Validate skills look like actual skills (not social words or junk)
-        _social = {"hi", "hello", "hey", "thanks", "ok", "okay", "sure", "great",
-                   "cool", "nice", "yes", "no", "yep", "nope", "what", "hmm"}
-        real_skills = [sk for sk in skills if sk.lower().strip() not in _social and len(sk.strip()) > 2]
+        # Validate that skills look like actual professional/technical skills.
+        # A "real" skill must either be multi-word OR match a known skill keyword.
+        _SKILL_KEYWORDS = {
+            # Programming / tech
+            "python", "java", "javascript", "typescript", "sql", "html", "css",
+            "react", "node", "django", "flask", "ruby", "swift", "kotlin", "go",
+            "rust", "c", "cpp", "r", "matlab", "scala", "php", "bash", "git",
+            "docker", "kubernetes", "aws", "azure", "gcp", "linux", "excel",
+            "tableau", "powerbi", "tensorflow", "pytorch", "hadoop", "spark",
+            # Professional / soft skills
+            "communication", "leadership", "management", "negotiation",
+            "presentation", "research", "writing", "editing", "teaching",
+            "coaching", "analysis", "planning", "budgeting", "marketing",
+            "sales", "accounting", "finance", "recruiting", "networking",
+            "troubleshooting", "design", "illustration", "photography",
+            "videography", "animation", "drawing", "painting", "music",
+            "facilitation", "mentoring", "strategy", "consulting",
+        }
+
+        def _is_real_skill(sk: str) -> bool:
+            sk_clean = sk.lower().strip()
+            # Multi-word phrase → almost certainly a real skill
+            if len(sk_clean.split()) > 1:
+                return True
+            # Single word must match the known skill lexicon
+            return sk_clean in _SKILL_KEYWORDS
+
+        real_skills = [sk for sk in skills if _is_real_skill(sk)]
 
         if not real_skills:
             return ("I didn't quite catch that — could you list your actual skills? "

@@ -114,6 +114,22 @@ _SOCIAL_RESPONSES = {
     ],
 }
 
+# Known single-word skill tokens (multi-word phrases always pass automatically)
+_SKILL_TOKENS = {
+    "python", "java", "javascript", "typescript", "sql", "html", "css",
+    "react", "node", "django", "flask", "ruby", "swift", "kotlin", "go",
+    "rust", "matlab", "scala", "php", "bash", "git", "docker", "kubernetes",
+    "aws", "azure", "gcp", "linux", "excel", "tableau", "powerbi",
+    "tensorflow", "pytorch", "hadoop", "spark", "r",
+    "communication", "leadership", "management", "negotiation",
+    "presentation", "research", "writing", "editing", "teaching",
+    "coaching", "analysis", "planning", "budgeting", "marketing",
+    "sales", "accounting", "finance", "recruiting", "networking",
+    "troubleshooting", "design", "illustration", "photography",
+    "videography", "animation", "drawing", "painting", "music",
+    "facilitation", "mentoring", "strategy", "consulting",
+}
+
 _QUESTION_STARTERS = (
     "i'd like", "i would like", "i want to", "i want a", "i need",
     "can you", "could you", "would you", "should i", "will you",
@@ -154,6 +170,20 @@ def social_response(state: str) -> str:
         "Nice to chat! Let's keep going — I need a bit more info to find your best career matches."
     ])
     return random.choice(options)
+
+
+def has_real_skills(parsed: list) -> bool:
+    """Return True if at least one parsed item looks like a real skill.
+    A real skill is either multi-word (e.g. 'machine learning') or a known
+    single-word skill token (e.g. 'python', 'excel').
+    """
+    for item in parsed:
+        words = item.lower().strip().split()
+        if len(words) > 1:
+            return True
+        if words and words[0] in _SKILL_TOKENS:
+            return True
+    return False
 
 
 def clarify_response(state: str, user_message: str) -> str:
@@ -217,6 +247,9 @@ def chat():
         if user_message and is_social(user_message):
             return jsonify({"response": social_response("skills"), "state": "skills", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
+            response = clarify_response("skills", user_message)
+            return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
+        if user_message and parsed and not has_real_skills(parsed):
             response = clarify_response("skills", user_message)
             return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
         if user_message:

@@ -24,6 +24,10 @@ args = "Flask Career API"
 task = "workflow.run"
 args = "Mock Ollama Server"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "GPT-2 Training"
+
 [[workflows.workflow]]
 name = "Flask Career API"
 author = "agent"
@@ -43,6 +47,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "cd artifacts/flask-backend && python mock_ollama_server.py"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow]]
+name = "GPT-2 Training"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd artifacts/flask-backend && python3 gpt2_trainer.py"
 
 [workflows.workflow.metadata]
 outputType = "console"

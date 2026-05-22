@@ -2,13 +2,66 @@ import os
 import re
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from ml_engine import load_model, predict_careers, get_career_context, get_all_careers
+from ml_engine import load_model, predict_careers as tfidf_predict, get_career_context, get_all_careers
 import ollama_engine as llm
+import gpt2_engine as gpt2
 
 app = Flask(__name__)
 CORS(app)
 
 load_model()
+
+
+# ── Ensemble: TF-IDF + GPT-2 ──────────────────────────────────────────────────
+
+def predict_careers(skills: list, interests: list, hobbies: list, top_n: int = 5) -> list:
+    """
+    Ensemble predictor: combines TF-IDF cosine similarity with fine-tuned GPT-2.
+    When GPT-2 is available, careers that appear in both models are ranked higher.
+    Falls back to TF-IDF alone when GPT-2 model has not been trained yet.
+    """
+    tfidf_results = tfidf_predict(skills=skills, interests=interests, hobbies=hobbies, top_n=top_n * 2)
+
+    gpt2_results = []
+    if gpt2.is_available():
+        gpt2_results = gpt2.predict_careers(skills=skills, interests=interests, hobbies=hobbies, top_n=top_n * 2)
+
+    if not gpt2_results:
+        return tfidf_results[:top_n]
+
+    # Build score maps
+    from collections import defaultdict
+    scores: dict[str, float] = defaultdict(float)
+
+    max_tfidf = tfidf_results[0]["match_percentage"] if tfidf_results else 1
+    for rank, r in enumerate(tfidf_results):
+        # Normalise TF-IDF score and weight by rank
+        norm = r["match_percentage"] / max_tfidf
+        scores[r["career"]] += 0.6 * norm
+
+    max_gpt2 = gpt2_results[0]["match_percentage"] if gpt2_results else 1
+    for rank, r in enumerate(gpt2_results):
+        norm = r["match_percentage"] / max_gpt2
+        scores[r["career"]] += 0.4 * norm
+
+    # Build result list using TF-IDF metadata for context
+    tfidf_map = {r["career"]: r for r in tfidf_results}
+    ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:top_n]
+
+    max_score = ranked[0][1] if ranked else 1
+    results = []
+    for career, score in ranked:
+        base = tfidf_map.get(career, {})
+        pct  = min(99, int((score / max_score) * 90) + 10)
+        results.append({
+            "career":           career,
+            "match_percentage": pct,
+            "profile_count":    base.get("profile_count", 0),
+            "common_skills":    base.get("common_skills", []),
+            "common_interests": base.get("common_interests", []),
+            "source":           "ensemble",
+        })
+    return results
 
 # ── Fallback templates (used when Ollama is not running) ─────────────────────
 
@@ -357,7 +410,46 @@ def clarify_response(state: str, user_message: str) -> str:
 @app.route("/health", methods=["GET"])
 def health():
     ollama_ok = llm.is_available()
-    return jsonify({"status": "ok", "ollama": ollama_ok, "model": llm.OLLAMA_MODEL})
+    return jsonify({
+        "status": "ok",
+        "ollama": ollama_ok,
+        "model": llm.OLLAMA_MODEL,
+        "gpt2": gpt2.status(),
+    })
+
+
+@app.route("/gpt2-status", methods=["GET"])
+def gpt2_status():
+    """Check GPT-2 training status and model readiness."""
+    import json
+    s = gpt2.status()
+
+    # Read training metadata if available
+    meta_path = os.path.join(os.path.dirname(__file__), "artifacts/flask-backend/gpt2_model/training_metadata.json")
+    alt_meta  = os.path.join(os.path.dirname(__file__), "gpt2_model/training_metadata.json")
+    metadata  = {}
+    for p in [meta_path, alt_meta]:
+        if os.path.isfile(p):
+            try:
+                with open(p) as f:
+                    metadata = json.load(f)
+            except Exception:
+                pass
+            break
+
+    # Check if training is still running
+    log_path    = os.path.join(os.path.dirname(__file__), "gpt2_training.log")
+    log_snippet = ""
+    if os.path.isfile(log_path):
+        with open(log_path, "r") as f:
+            lines = f.readlines()
+        log_snippet = "".join(lines[-10:]).strip()
+
+    return jsonify({
+        **s,
+        "training_metadata": metadata,
+        "log_tail": log_snippet,
+    })
 
 
 @app.route("/careers", methods=["GET"])

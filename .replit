@@ -20,6 +20,10 @@ author = "agent"
 task = "workflow.run"
 args = "Flask Career API"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Mock Ollama Server"
+
 [[workflows.workflow]]
 name = "Flask Career API"
 author = "agent"
@@ -28,6 +32,17 @@ author = "agent"
 task = "shell.exec"
 args = "cd artifacts/flask-backend && PORT=8000 python app.py"
 waitForPort = 8000
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow]]
+name = "Mock Ollama Server"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd artifacts/flask-backend && python mock_ollama_server.py"
 
 [workflows.workflow.metadata]
 outputType = "console"
@@ -51,6 +66,10 @@ externalPort = 8080
 [[ports]]
 localPort = 8081
 externalPort = 80
+
+[[ports]]
+localPort = 11434
+externalPort = 3000
 
 [[ports]]
 localPort = 26097

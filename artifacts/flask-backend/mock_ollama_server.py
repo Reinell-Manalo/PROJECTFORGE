@@ -1,0 +1,261 @@
+"""
+Ollama-compatible mock server for testing the CareerAI Ollama integration.
+Listens on port 11434 — the career Flask app connects to it automatically.
+Replace with a real Ollama server in production: just set OLLAMA_URL env var.
+"""
+
+import json
+import re
+import time
+import os
+import random
+from flask import Flask, request, jsonify, Response
+from flask_cors import CORS
+
+app = Flask(__name__)
+CORS(app)
+
+MODEL_NAME = "llama3.2:latest"
+
+
+# ── Ollama API surface ─────────────────────────────────────────────────────────
+
+@app.route("/api/tags", methods=["GET"])
+def tags():
+    return jsonify({
+        "models": [{"name": MODEL_NAME, "model": MODEL_NAME, "size": 2019393189,
+                    "modified_at": "2025-01-01T00:00:00Z"}]
+    })
+
+
+@app.route("/api/chat", methods=["POST"])
+def chat():
+    data = request.get_json(force=True, silent=True) or {}
+    messages = data.get("messages", [])
+    stream = data.get("stream", False)
+
+    system_content = next((m["content"] for m in messages if m["role"] == "system"), "")
+    user_content = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+
+    response_text = _generate(system_content, user_content)
+
+    if stream:
+        def _stream():
+            words = response_text.split()
+            for i, word in enumerate(words):
+                chunk = {
+                    "model": MODEL_NAME,
+                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "message": {"role": "assistant", "content": word + (" " if i < len(words) - 1 else "")},
+                    "done": False,
+                }
+                yield json.dumps(chunk) + "\n"
+            yield json.dumps({"model": MODEL_NAME, "done": True,
+                              "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ")}) + "\n"
+        return Response(_stream(), mimetype="application/x-ndjson")
+
+    return jsonify({
+        "model": MODEL_NAME,
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "message": {"role": "assistant", "content": response_text},
+        "done": True,
+    })
+
+
+# ── Response generation ────────────────────────────────────────────────────────
+
+def _extract(pattern: str, text: str, default: str = "") -> str:
+    m = re.search(pattern, text, re.IGNORECASE | re.DOTALL)
+    return m.group(1).strip() if m else default
+
+
+def _list_from(text: str) -> list[str]:
+    items = [i.strip().rstrip(".") for i in re.split(r"[,;]", text) if i.strip()]
+    return [i for i in items if len(i) > 1][:5]
+
+
+def _oxford(items: list[str]) -> str:
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return ", ".join(items[:-1]) + f", and {items[-1]}"
+
+
+def _generate(system: str, user_msg: str) -> str:
+    s = system.lower()
+
+    # ── Greeting ──────────────────────────────────────────────────────────────
+    if "very start of the conversation" in s or "greet the user" in s:
+        openers = [
+            "Hey there! I'm CareerAI, your personal career advisor.",
+            "Hello! Great to meet you — I'm CareerAI.",
+            "Hi! I'm CareerAI, here to help you find your ideal career path.",
+        ]
+        return (
+            f"{random.choice(openers)} I match your unique profile against a database "
+            "of 1,000 real career profiles to find your best-fit paths. "
+            "Let's get started — what are your top skills? "
+            "For example: Python, Public Speaking, Project Management, or Graphic Design."
+        )
+
+    # ── Skills acknowledgement ─────────────────────────────────────────────────
+    if "just shared their skills" in s:
+        skills_raw = _extract(r"just shared their skills:\s*([^\n.]+)", system)
+        skills = _list_from(skills_raw) if skills_raw else _list_from(user_msg)
+        if not skills:
+            return ("Interesting background! Now tell me about your interests — "
+                    "fields or topics that genuinely excite you, like AI, Renewable Energy, "
+                    "Creative Writing, or Entrepreneurship.")
+        highlight = skills[:2]
+        compliments = {
+            "python": "Python is huge right now",
+            "machine learning": "Machine Learning opens so many doors",
+            "data": "data skills are in massive demand",
+            "design": "design talent is always valuable",
+            "management": "project management is a universal skill",
+            "communication": "strong communication sets you apart",
+            "leadership": "leadership is rare and highly valued",
+            "writing": "writing well is a superpower",
+            "marketing": "marketing skills translate across industries",
+        }
+        comment = next(
+            (v for k, v in compliments.items() if any(k in s.lower() for s in highlight)),
+            f"{highlight[0]} is a strong skill to have"
+        )
+        return (
+            f"Nice! {comment}. "
+            f"With {_oxford(highlight)} in your toolkit, you're already ahead of the curve. "
+            "Now — what topics or fields genuinely excite you? "
+            "Think about things like Artificial Intelligence, Renewable Energy, "
+            "Creative Writing, Entrepreneurship, or anything else that draws you in."
+        )
+
+    # ── Interests acknowledgement ──────────────────────────────────────────────
+    if "just shared their interests" in s:
+        interests_raw = _extract(r"just shared their interests:\s*([^\n.]+)", system)
+        interests = _list_from(interests_raw) if interests_raw else _list_from(user_msg)
+        skills_raw = _extract(r"skills in\s*([^\n.]+)", system)
+        skills = _list_from(skills_raw)[:2] if skills_raw else []
+
+        if not interests:
+            return ("Got it! Last question — what are your hobbies? Things you enjoy in your free time, "
+                    "like Photography, Chess, Rock Climbing, or Cooking.")
+
+        top_interest = interests[0]
+        connection = ""
+        if skills:
+            connection = f" That pairs really well with your {skills[0]} skills."
+
+        return (
+            f"A passion for {_oxford(interests[:2])} is really telling.{connection} "
+            "People who love {top} often thrive in careers that let them explore that curiosity every day. "
+            "Last question — what are your hobbies or things you enjoy in your free time? "
+            "Things like Photography, Chess, Rock Climbing, Gaming, or Cooking."
+        ).format(top=top_interest)
+
+    # ── Hobbies acknowledgement ────────────────────────────────────────────────
+    if "just shared their hobbies" in s:
+        hobbies_raw = _extract(r"just shared their hobbies:\s*([^\n.]+)", system)
+        hobbies = _list_from(hobbies_raw) if hobbies_raw else _list_from(user_msg)
+        if not hobbies:
+            return ("Perfect! I now have a complete picture of your profile. "
+                    "Give me a moment to analyze your skills, interests, and hobbies "
+                    "against our database of 1,000 career profiles...")
+        hobby_comment = {
+            "chess": "Chess tells me you think several moves ahead",
+            "photography": "Photography shows a great eye for detail",
+            "gaming": "Gaming builds strategic thinking and fast problem-solving",
+            "reading": "Reading means you're always learning",
+            "cooking": "Cooking shows creativity and precision",
+            "rock climbing": "Rock Climbing shows persistence and a love of challenge",
+            "writing": "Writing means you can express complex ideas clearly",
+            "music": "Music shows discipline and creativity",
+            "travel": "Travel brings adaptability and global perspective",
+            "coding": "Coding as a hobby shows genuine passion for the craft",
+        }
+        comment = next(
+            (v for k, v in hobby_comment.items() if any(k in h.lower() for h in hobbies)),
+            f"{hobbies[0]} reveals something interesting about how you think"
+        )
+        return (
+            f"{comment} — I love that. "
+            "Now I have everything I need. Let me run your full profile through our career matching engine..."
+        )
+
+    # ── Career results ─────────────────────────────────────────────────────────
+    if "top career matches" in s and "analyzed the user" in s:
+        careers_raw = _extract(r"top career matches[^:]*:\s*([^\n]+)", system)
+        careers = [c.strip() for c in careers_raw.split(",") if c.strip()][:3] if careers_raw else []
+        top = careers[0].split("(")[0].strip() if careers else "your top match"
+        pct = _extract(r"\((\d+)%", careers_raw) if careers_raw else "95"
+        skills_raw = _extract(r"skills in\s*([^.]+)\.", system)
+        skills = _list_from(skills_raw)[:2] if skills_raw else []
+
+        skill_note = f" Your {_oxford(skills)} background is exactly what these roles look for." if skills else ""
+        return (
+            f"Your results are in! Based on your profile, {top} is your strongest match at {pct}%.{skill_note} "
+            f"I've found {len(careers)} great fits for you overall — check the results panel on the right "
+            "to see the full breakdown with match percentages and the common skills for each career."
+        )
+
+    # ── Follow-up / done state ─────────────────────────────────────────────────
+    if "completed their career analysis" in s or "follow-up" in s.lower():
+        careers_raw = _extract(r"top career matches[^:]*:\s*([^\n]+)", system)
+        careers = [c.strip().split("(")[0].strip() for c in careers_raw.split(",")][:3] if careers_raw else []
+        common_skills_raw = _extract(r"commonly involves skills:\s*([^\n.]+)", system)
+        common_skills = _list_from(common_skills_raw)[:3] if common_skills_raw else []
+        top = careers[0] if careers else "your top career"
+        msg_lower = user_msg.lower()
+
+        if any(w in msg_lower for w in ["salary", "pay", "earn", "money", "income"]):
+            return (
+                f"{top} roles typically offer competitive salaries that vary widely by location, "
+                "experience, and specialization. Entry-level positions usually start around $50–70K, "
+                "while senior roles can exceed $120K in major tech hubs. "
+                "I'd recommend checking LinkedIn Salary or Glassdoor for your specific region."
+            )
+        if any(w in msg_lower for w in ["skill", "learn", "study", "course", "how"]):
+            skills_str = _oxford(common_skills) if common_skills else "the core technical skills for this field"
+            return (
+                f"To break into {top}, focus on building {skills_str}. "
+                "Online platforms like Coursera, Udemy, and LinkedIn Learning have excellent courses. "
+                "Building a portfolio of real projects is just as important as certifications."
+            )
+        if any(w in msg_lower for w in ["why", "reason", "because", "explain", "tell me more"]):
+            return (
+                f"Your combination of skills, interests, and hobbies creates a profile that strongly "
+                f"aligns with what {top} professionals look like in our dataset. "
+                "The match is based on 1,000 real career profiles — people with similar backgrounds "
+                "consistently land in roles like this."
+            )
+        if any(w in msg_lower for w in ["other", "alternative", "different", "else"]):
+            alts = careers[1:3] if len(careers) > 1 else ["related fields"]
+            return (
+                f"Beyond {top}, your profile also aligns well with {_oxford(alts)}. "
+                "Each of these taps into different aspects of your background — "
+                "the results panel shows the full breakdown with match percentages."
+            )
+
+        # Generic follow-up
+        return (
+            f"Great question! Based on your analysis, {top} emerged as your strongest match. "
+            "The full career panel on the right has detailed breakdowns. "
+            "If you'd like to explore a different profile, click 'New Chat' to start fresh."
+        )
+
+    # ── Generic fallback ───────────────────────────────────────────────────────
+    return (
+        "That's a great point! Tell me a bit more about yourself — "
+        "your skills, interests, and hobbies help me find the best career paths for you."
+    )
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("MOCK_OLLAMA_PORT", 11434))
+    print(f"[MockOllama] Starting Ollama-compatible server on port {port}")
+    print(f"[MockOllama] Model: {MODEL_NAME}")
+    print(f"[MockOllama] Set OLLAMA_URL=http://localhost:{port} in your career Flask app")
+    app.run(host="0.0.0.0", port=port, debug=False)

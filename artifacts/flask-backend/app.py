@@ -1,26 +1,16 @@
 import os
-import json
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from ml_engine import load_model, predict_careers
+from ml_engine import load_model, predict_careers, get_career_context
 
 app = Flask(__name__)
 CORS(app)
 
 load_model()
 
-CONVERSATION_STATES = {
-    "greeting": "skills",
-    "skills": "interests",
-    "interests": "hobbies",
-    "hobbies": "predict",
-    "predict": "done",
-    "done": "done",
-}
-
 GREETING_MESSAGE = (
     "Hello! I'm CareerAI, your personal career advisor. "
-    "I'll ask you a few questions about yourself to find the best career paths for you. "
+    "I'll help you discover the best career paths based on your unique profile. "
     "Let's start — what are your top skills? "
     "(e.g. Python, Project Management, Graphic Design, Public Speaking)"
 )
@@ -43,9 +33,10 @@ def skills_response(skills: list) -> str:
             "(e.g. Artificial Intelligence, Renewable Energy, Creative Writing, Entrepreneurship)"
         )
     formatted = format_list(skills)
+    plural = "are great skills" if len(skills) > 1 else "is a great skill"
     return (
-        f"Nice! {formatted} {'are' if len(skills) > 1 else 'is a'} great {'skills' if len(skills) > 1 else 'skill'} to have. "
-        "Now tell me about your interests — topics or fields that genuinely excite you. "
+        f"Nice! {formatted} {plural} to have. "
+        "Now tell me about your interests — what topics or fields genuinely excite you? "
         "(e.g. Artificial Intelligence, Renewable Energy, Creative Writing, Entrepreneurship)"
     )
 
@@ -58,20 +49,18 @@ def interests_response(interests: list) -> str:
         )
     formatted = format_list(interests)
     return (
-        f"Interesting! A passion for {formatted} tells me a lot about you. "
+        f"Great choices! A passion for {formatted} gives me strong signal about where you'd thrive. "
         "Last question — what are your hobbies or things you enjoy doing in your free time? "
         "(e.g. Photography, Rock Climbing, Creative Writing, Chess)"
     )
 
 
-def hobbies_response(hobbies: list) -> str:
+def hobbies_acknowledgement(hobbies: list) -> str:
     if not hobbies:
-        return "Perfect, I have everything I need! Let me analyze your profile and find the best career matches for you..."
+        return "Perfect, I have everything I need!"
     formatted = format_list(hobbies)
-    return (
-        f"Love it — {formatted} outside of work really shapes who you are. "
-        "Let me now analyze your full profile and find the best career matches for you..."
-    )
+    return f"Love it — {formatted} outside of work really shapes who you are."
+
 
 def parse_list_input(text: str) -> list:
     if not text:
@@ -91,9 +80,69 @@ def parse_list_input(text: str) -> list:
     return cleaned[:15]
 
 
+def build_prediction_response(predictions: list, collected: dict) -> str:
+    ack = hobbies_acknowledgement(collected.get("hobbies", []))
+
+    all_user_items = (
+        collected.get("skills", []) +
+        collected.get("interests", []) +
+        collected.get("hobbies", [])
+    )
+
+    if all_user_items:
+        profile_note = (
+            f"Based on your background in {format_list(all_user_items[:4])}, "
+            "I matched your profile against 1,000 real career profiles in my dataset. "
+            "Here are your top career matches:\n\n"
+        )
+    else:
+        profile_note = (
+            "I matched your profile against 1,000 real career profiles in my dataset. "
+            "Here are your top career matches:\n\n"
+        )
+
+    lines = []
+    for i, p in enumerate(predictions[:3], 1):
+        career = p["career"]
+        pct = p["match_percentage"]
+        common_skills = p.get("common_skills", [])[:3]
+        lines.append(f"{i}. **{career}** — {pct}% match")
+        if common_skills:
+            lines.append(f"   Key skills in this field: {format_list(common_skills)}")
+
+    summary = "\n".join(lines)
+
+    top = predictions[0]
+    top_skills = top.get("common_skills", [])[:3]
+    insight = ""
+    if top_skills:
+        insight = (
+            f"\n\nProfessionals who match your top career — **{top['career']}** — "
+            f"typically have skills in {format_list(top_skills)} according to our dataset."
+        )
+
+    return (
+        f"{ack}\n\n"
+        f"{profile_note}"
+        f"{summary}"
+        f"{insight}\n\n"
+        "Full ranked results are shown on the right. Type 'start over' to try a new profile."
+    )
+
+
 @app.route("/health", methods=["GET"])
 def health():
     return jsonify({"status": "ok"})
+
+
+@app.route("/career-info", methods=["POST"])
+def career_info():
+    data = request.get_json(force=True, silent=True) or {}
+    career = data.get("career", "").strip()
+    if not career:
+        return jsonify({"error": "career name required"}), 400
+    ctx = get_career_context(career, top_n=6)
+    return jsonify({"career": career, **ctx})
 
 
 @app.route("/chat", methods=["POST"])
@@ -147,34 +196,7 @@ def chat():
             top_n=5,
         )
 
-        intro = hobbies_response(collected.get("hobbies", []))
-
-        summary_lines = []
-        for i, p in enumerate(predictions[:3], 1):
-            summary_lines.append(f"{i}. {p['career']} ({p['match_percentage']}% match)")
-
-        summary = "\n".join(summary_lines)
-
-        all_items = (
-            collected.get("skills", []) +
-            collected.get("interests", []) +
-            collected.get("hobbies", [])
-        )
-        profile_note = ""
-        if all_items:
-            profile_note = (
-                f"Based on your background in {format_list(all_items[:4])}, "
-                "here are your top career matches:\n\n"
-            )
-        else:
-            profile_note = "Based on your profile, here are your top career matches:\n\n"
-
-        response_text = (
-            f"{intro}\n\n"
-            f"{profile_note}"
-            f"{summary}\n\n"
-            "The full ranked results are shown below. Type 'start over' to try a new profile."
-        )
+        response_text = build_prediction_response(predictions, collected)
 
         return jsonify({
             "response": response_text,
@@ -184,7 +206,8 @@ def chat():
         })
 
     if state == "done":
-        if any(kw in user_message.lower() for kw in ["start", "again", "new", "restart", "yes", "reset"]):
+        msg_lower = user_message.lower()
+        if any(kw in msg_lower for kw in ["start", "again", "new", "restart", "yes", "reset"]):
             return jsonify({
                 "response": GREETING_MESSAGE,
                 "state": "skills",
@@ -193,7 +216,7 @@ def chat():
             })
         return jsonify({
             "response": (
-                "Your career recommendations are shown below! "
+                "Your career recommendations are shown on the right! "
                 "Type 'start over' if you'd like to explore a different profile."
             ),
             "state": "done",

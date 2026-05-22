@@ -1,31 +1,198 @@
+import re
+import os
 import pandas as pd
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-import os
-from collections import Counter
+from collections import Counter, defaultdict
 
-CSV_PATH = os.path.join(os.path.dirname(__file__), "../../attached_assets/Transformed_Data_Career_Recommendations_1779429022837.csv")
+CSV_PATH = os.path.join(
+    os.path.dirname(__file__),
+    "../../attached_assets/Transformed_Data_Career_Recommendations_1779429022837.csv",
+)
 
-_df = None
-_vectorizer = None
-_tfidf_matrix = None
-_career_index = None
+# ── Curated synonym / alias map ────────────────────────────────────────────────
+# Maps common user words → actual terms that exist in the dataset vocabulary.
+# This is the primary expansion layer; co-occurrence adds secondary enrichment.
+KEYWORD_ALIASES: dict[str, list[str]] = {
+    # Leadership / management
+    "leadership":       ["team leadership", "project management", "strategic planning",
+                         "cross-functional collaboration", "conflict resolution"],
+    "management":       ["project management", "team leadership", "strategic planning",
+                         "corporate strategy", "training & mentoring"],
+    "managing":         ["project management", "team leadership", "strategic planning"],
+    "leader":           ["team leadership", "project management", "cross-functional collaboration"],
+    "teamwork":         ["cross-functional collaboration", "team leadership", "conflict resolution",
+                         "interpersonal communication"],
+    "collaboration":    ["cross-functional collaboration", "team leadership", "conflict resolution"],
+
+    # Communication
+    "communication":    ["interpersonal communication", "public speaking", "active listening",
+                         "conflict resolution", "negotiation"],
+    "presenting":       ["public speaking", "interpersonal communication"],
+    "speaking":         ["public speaking", "interpersonal communication"],
+    "listening":        ["active listening", "empathy", "conflict resolution"],
+    "writing":          ["creative writing", "copywriting", "technical writing",
+                         "creative writing/blogging"],
+    "blogging":         ["creative writing/blogging", "copywriting", "seo optimization"],
+
+    # Programming / engineering
+    "coding":           ["python", "javascript", "java", "software engineering",
+                         "html/css", "node.js", "react", "c++", "api development"],
+    "programming":      ["python", "javascript", "java", "software engineering",
+                         "c++", "api development", "git"],
+    "developer":        ["software engineering", "python", "javascript", "react",
+                         "node.js", "api development", "html/css"],
+    "software":         ["software engineering", "python", "javascript", "api development",
+                         "system architecture", "agile/scrum"],
+    "engineering":      ["software engineering", "system architecture", "api development",
+                         "machine learning"],
+    "web":              ["html/css", "javascript", "react", "node.js", "seo optimization"],
+    "frontend":         ["html/css", "javascript", "react", "ui/ux design", "figma"],
+    "backend":          ["python", "node.js", "java", "sql", "api development",
+                         "system architecture"],
+    "devops":           ["cloud computing (aws/gcp)", "cloud solutions", "automation",
+                         "git", "agile/scrum"],
+    "mobile":           ["mobile app trends", "javascript", "react", "api development"],
+
+    # Data / AI / ML
+    "data":             ["machine learning", "data visualization", "predictive analytics",
+                         "statistical modeling", "big data analytics", "sql", "data interpretation"],
+    "analytics":        ["predictive analytics", "data visualization", "statistical modeling",
+                         "big data analytics", "google analytics", "data interpretation"],
+    "analysis":         ["data interpretation", "statistical modeling", "predictive analytics",
+                         "market research", "financial modeling"],
+    "statistics":       ["statistical modeling", "statistical software", "data interpretation",
+                         "experimental design"],
+    "math":             ["statistical modeling", "financial modeling", "data interpretation",
+                         "machine learning", "statistical software"],
+    "mathematics":      ["statistical modeling", "financial modeling", "statistical software",
+                         "experimental design"],
+    "ai":               ["artificial intelligence", "machine learning", "deep learning",
+                         "predictive analytics"],
+    "ml":               ["machine learning", "deep learning", "artificial intelligence",
+                         "predictive analytics", "python"],
+    "research":         ["scientific research", "market research", "experimental design",
+                         "data interpretation", "bioinformatics"],
+
+    # Design / creative
+    "design":           ["graphic design", "ui/ux design", "illustration", "figma",
+                         "animation", "digital art", "human-computer interaction"],
+    "art":              ["illustration", "graphic design", "digital art", "animation",
+                         "painting", "creative writing"],
+    "creative":         ["creative writing", "illustration", "graphic design", "animation",
+                         "digital art", "copywriting"],
+    "ux":               ["ui/ux design", "human-computer interaction", "figma"],
+    "ui":               ["ui/ux design", "figma", "human-computer interaction"],
+    "visual":           ["graphic design", "illustration", "digital art", "figma", "animation"],
+    "video":            ["video editing", "cinematography", "animation"],
+    "photography":      ["photography", "cinematography", "video editing"],
+    "music":            ["playing musical instruments"],
+    "art direction":    ["graphic design", "illustration", "brand strategy", "animation"],
+
+    # Business / finance
+    "business":         ["entrepreneurship", "corporate strategy", "market research",
+                         "brand strategy", "strategic planning"],
+    "finance":          ["financial modeling", "algorithmic trading", "cryptocurrency trading",
+                         "fintech", "venture capital", "global markets"],
+    "marketing":        ["brand strategy", "seo optimization", "market research",
+                         "consumer behavior", "public relations", "copywriting"],
+    "sales":            ["customer relationship management", "crm software",
+                         "negotiation", "consumer behavior"],
+    "entrepreneurship": ["entrepreneurship", "venture capital", "corporate strategy",
+                         "brand strategy"],
+    "startup":          ["entrepreneurship", "venture capital", "corporate strategy"],
+    "investing":        ["algorithmic trading", "cryptocurrency trading", "venture capital",
+                         "financial modeling", "fintech"],
+
+    # Technology domains
+    "cloud":            ["cloud computing (aws/gcp)", "cloud solutions", "automation",
+                         "system architecture"],
+    "security":         ["cybersecurity", "data privacy", "blockchain"],
+    "blockchain":       ["blockchain", "cryptocurrency trading", "web3", "fintech"],
+    "iot":              ["iot", "automation", "cloud computing (aws/gcp)"],
+    "automation":       ["automation", "agile/scrum", "system architecture"],
+    "database":         ["sql", "big data analytics", "data visualization"],
+
+    # Health / science
+    "health":           ["mental health", "wellness", "neuroscience", "bioinformatics"],
+    "medicine":         ["bioinformatics", "neuroscience", "laboratory techniques",
+                         "experimental design", "genetics"],
+    "biology":          ["bioinformatics", "genetics", "laboratory techniques",
+                         "experimental design", "ecology"],
+    "science":          ["scientific research", "experimental design", "data interpretation",
+                         "machine learning", "bioinformatics"],
+
+    # Environment / sustainability
+    "environment":      ["renewable energy", "ecology", "climate change mitigation",
+                         "sustainability metrics", "gardening/hydroponics"],
+    "sustainability":   ["sustainability metrics", "renewable energy", "climate change mitigation",
+                         "ecology"],
+    "green":            ["renewable energy", "climate change mitigation", "sustainability metrics",
+                         "ecology"],
+    "energy":           ["renewable energy", "climate change mitigation", "sustainability metrics"],
+
+    # Teaching / mentoring
+    "teaching":         ["training & mentoring", "education reform", "coaching youth sports",
+                         "public speaking"],
+    "mentoring":        ["training & mentoring", "coaching youth sports", "conflict resolution"],
+    "coaching":         ["coaching youth sports", "training & mentoring", "conflict resolution"],
+    "education":        ["education reform", "training & mentoring", "teaching"],
+
+    # Soft skills
+    "problem solving":  ["machine learning", "software engineering", "data interpretation",
+                         "strategic planning"],
+    "critical thinking":["data interpretation", "strategic planning", "market research"],
+    "empathy":          ["empathy", "mental health", "conflict resolution", "active listening"],
+    "adaptability":     ["cross-functional collaboration", "agile/scrum", "team leadership"],
+    "creativity":       ["creative writing", "illustration", "digital art", "animation",
+                         "graphic design"],
+    "organisation":     ["project management", "strategic planning", "agile/scrum"],
+    "organization":     ["project management", "strategic planning", "agile/scrum"],
+
+    # Hobbies / activities
+    "gaming":           ["strategy video games", "solving riddles/puzzles"],
+    "travel":           ["traveling"],
+    "sports":           ["coaching youth sports", "fantasy sports analytics",
+                         "cycling", "running", "rock climbing"],
+    "reading":          ["reading non-fiction", "book clubs"],
+    "cooking":          ["gardening/hydroponics"],
+    "fitness":          ["running", "cycling", "rock climbing", "yoga"],
+    "meditation":       ["yoga", "wellness", "mental health"],
+    "social media":     ["seo optimization", "brand strategy", "public relations", "copywriting"],
+    "community":        ["community building", "organizing community events",
+                         "volunteering", "social justice"],
+    "volunteering":     ["volunteering", "community building", "social justice",
+                         "organizing community events"],
+}
+
+_df             = None
+_vectorizer     = None
+_tfidf_matrix   = None
+_career_index   = None
+_term_relations = None   # term -> [related_term, ...]
+_vocab_terms    = None   # all unique terms from dataset
 
 
-def _normalize_text(text):
+# ── helpers ────────────────────────────────────────────────────────────────────
+
+def _normalize(text: str) -> str:
     if not isinstance(text, str):
         return ""
     return text.lower().strip()
 
 
-def _combine_features(row):
-    parts = [
-        _normalize_text(row.get("Skills", "")),
-        _normalize_text(row.get("Interests", "")),
-        _normalize_text(row.get("Hobbies", "")),
-    ]
-    return " ".join(parts)
+def _split_terms(text: str) -> list[str]:
+    """Split a comma/semicolon separated string into individual terms."""
+    return [t.strip().lower() for t in re.split(r"[,;]+", text) if t.strip()]
+
+
+def _combine_features(row) -> str:
+    return " ".join([
+        _normalize(row.get("Skills", "")),
+        _normalize(row.get("Interests", "")),
+        _normalize(row.get("Hobbies", "")),
+    ])
 
 
 def _build_career_index(df):
@@ -34,22 +201,44 @@ def _build_career_index(df):
         careers = [c.strip() for c in str(row["Recommended_Careers"]).split(";")]
         combined = _combine_features(row)
         for career in careers:
-            if career not in career_map:
-                career_map[career] = []
-            career_map[career].append(combined)
+            career_map.setdefault(career, []).append(combined)
     return career_map
 
 
-def get_all_careers() -> list[str]:
-    """Return sorted list of all unique career names from the dataset."""
-    global _career_index
-    if _career_index is None:
-        load_model()
-    return sorted(_career_index.keys())
+def _build_term_relations(df) -> dict:
+    """
+    Build a co-occurrence index from the dataset.
 
+    For every profile, collect all terms (skills + interests + hobbies).
+    Two terms that appear in the same profile are 'related'.
+    Returns: { term: [related_term_1, related_term_2, ...] }
+    """
+    profile_terms = []
+    for _, row in df.iterrows():
+        terms = set()
+        for col in ("Skills", "Interests", "Hobbies"):
+            terms.update(_split_terms(str(row.get(col, ""))))
+        profile_terms.append(terms)
+
+    cooccur: dict[str, Counter] = defaultdict(Counter)
+    for terms in profile_terms:
+        term_list = list(terms)
+        for i, t1 in enumerate(term_list):
+            for t2 in term_list[i + 1:]:
+                cooccur[t1][t2] += 1
+                cooccur[t2][t1] += 1
+
+    relations = {
+        term: [t for t, _ in counter.most_common(12)]
+        for term, counter in cooccur.items()
+    }
+    return relations
+
+
+# ── public API ─────────────────────────────────────────────────────────────────
 
 def load_model():
-    global _df, _vectorizer, _tfidf_matrix, _career_index
+    global _df, _vectorizer, _tfidf_matrix, _career_index, _term_relations, _vocab_terms
 
     df = pd.read_csv(CSV_PATH)
     df["combined"] = df.apply(_combine_features, axis=1)
@@ -62,73 +251,183 @@ def load_model():
     )
     tfidf_matrix = vectorizer.fit_transform(df["combined"])
 
-    _df = df
-    _vectorizer = vectorizer
+    _df           = df
+    _vectorizer   = vectorizer
     _tfidf_matrix = tfidf_matrix
     _career_index = _build_career_index(df)
+    _term_relations = _build_term_relations(df)
 
-    print(f"[ML] Loaded {len(df)} profiles, {len(_career_index)} unique careers")
+    # full vocabulary of individual terms from the dataset
+    all_terms = set()
+    for _, row in df.iterrows():
+        for col in ("Skills", "Interests", "Hobbies"):
+            all_terms.update(_split_terms(str(row.get(col, ""))))
+    _vocab_terms = all_terms
+
+    print(
+        f"[ML] Loaded {len(df)} profiles | "
+        f"{len(_career_index)} careers | "
+        f"{len(_vocab_terms)} unique terms | "
+        f"{len(_term_relations)} term relations"
+    )
     return True
 
 
-def get_career_context(career: str, top_n: int = 5) -> dict:
-    """Returns skills and interests most commonly associated with a career in the dataset."""
-    if _df is None:
+def expand_keywords(keywords: list[str], top_related: int = 5) -> list[str]:
+    """
+    Expand user keywords with related terms found in the dataset.
+
+    Three-layer strategy applied in order, results merged:
+      1. Curated alias map  — deterministic, high-precision synonyms
+         e.g. "leadership" → ["team leadership", "project management", ...]
+      2. Co-occurrence map  — data-driven; terms that share the same profiles
+      3. Substring / word-overlap fallback — catches partial matches
+         e.g. "cloud" → "cloud computing (aws/gcp)"
+    """
+    if _term_relations is None:
         load_model()
 
-    matching_rows = []
-    for _, row in _df.iterrows():
-        careers = [c.strip() for c in str(row["Recommended_Careers"]).split(";")]
-        if career in careers:
-            matching_rows.append(row)
+    expanded: list[str] = []
+    seen: set[str] = set()
 
-    if not matching_rows:
+    def add(term: str) -> None:
+        t = term.strip().lower()
+        if t and t not in seen:
+            expanded.append(t)
+            seen.add(t)
+
+    def add_cooccur(term: str, limit: int = top_related) -> None:
+        for rel in _term_relations.get(term, [])[:limit]:
+            add(rel)
+
+    kw_lower = [k.strip().lower() for k in keywords if k.strip()]
+
+    for kw in kw_lower:
+        add(kw)
+
+        matched = False
+
+        # ── Layer 1: curated alias map ─────────────────────────────────────────
+        if kw in KEYWORD_ALIASES:
+            for alias_term in KEYWORD_ALIASES[kw]:
+                add(alias_term)
+                add_cooccur(alias_term, limit=2)
+            matched = True
+
+        # ── Layer 2: co-occurrence map (exact vocab match) ─────────────────────
+        if kw in _term_relations:
+            add_cooccur(kw, limit=top_related)
+            matched = True
+
+        if matched:
+            continue
+
+        # ── Layer 3: substring / word-overlap fallback ─────────────────────────
+        for vocab_term in _vocab_terms:
+            if kw in vocab_term or vocab_term in kw:
+                add(vocab_term)
+                add_cooccur(vocab_term, limit=2)
+                matched = True
+
+        if not matched:
+            kw_words = {w for w in kw.split() if len(w) >= 4}
+            for vocab_term in _vocab_terms:
+                vt_words = {w for w in vocab_term.split() if len(w) >= 4}
+                if kw_words & vt_words:
+                    add(vocab_term)
+                    add_cooccur(vocab_term, limit=2)
+
+    return expanded
+
+
+def get_keyword_relations(keyword: str, top_n: int = 10) -> dict:
+    """
+    Return the dataset terms most related to a given keyword.
+    Useful for the /keyword-relations endpoint.
+    """
+    if _term_relations is None:
+        load_model()
+    keyword = keyword.strip().lower()
+    related = []
+    if keyword in _term_relations:
+        related = _term_relations[keyword][:top_n]
+    else:
+        # partial match
+        for vocab_term in _vocab_terms:
+            if keyword in vocab_term or vocab_term in keyword:
+                related.extend(_term_relations.get(vocab_term, [])[:5])
+        related = list(dict.fromkeys(related))[:top_n]   # deduplicate, preserve order
+    return {"keyword": keyword, "related": related}
+
+
+def get_all_careers() -> list[str]:
+    global _career_index
+    if _career_index is None:
+        load_model()
+    return sorted(_career_index.keys())
+
+
+def get_career_context(career: str, top_n: int = 5) -> dict:
+    if _df is None:
+        load_model()
+    matching = [
+        row for _, row in _df.iterrows()
+        if career in [c.strip() for c in str(row["Recommended_Careers"]).split(";")]
+    ]
+    if not matching:
         return {"skills": [], "interests": [], "hobbies": [], "total_profiles": 0}
 
-    all_skills = []
-    all_interests = []
-    all_hobbies = []
-
-    for row in matching_rows:
-        skills = [s.strip() for s in str(row.get("Skills", "")).split(",") if s.strip()]
-        interests = [i.strip() for i in str(row.get("Interests", "")).split(",") if i.strip()]
-        hobbies = [h.strip() for h in str(row.get("Hobbies", "")).split(",") if h.strip()]
-        all_skills.extend(skills)
-        all_interests.extend(interests)
-        all_hobbies.extend(hobbies)
-
-    skill_counter = Counter(all_skills)
-    interest_counter = Counter(all_interests)
-    hobby_counter = Counter(all_hobbies)
+    skills_all, interests_all, hobbies_all = [], [], []
+    for row in matching:
+        skills_all.extend(_split_terms(str(row.get("Skills", ""))))
+        interests_all.extend(_split_terms(str(row.get("Interests", ""))))
+        hobbies_all.extend(_split_terms(str(row.get("Hobbies", ""))))
 
     return {
-        "skills": [s for s, _ in skill_counter.most_common(top_n)],
-        "interests": [i for i, _ in interest_counter.most_common(top_n)],
-        "hobbies": [h for h, _ in hobby_counter.most_common(3)],
-        "total_profiles": len(matching_rows),
+        "skills":         [s for s, _ in Counter(skills_all).most_common(top_n)],
+        "interests":      [i for i, _ in Counter(interests_all).most_common(top_n)],
+        "hobbies":        [h for h, _ in Counter(hobbies_all).most_common(3)],
+        "total_profiles": len(matching),
     }
 
 
-def predict_careers(skills: list, interests: list, hobbies: list, top_n: int = 5):
+def predict_careers(
+    skills: list[str],
+    interests: list[str],
+    hobbies: list[str],
+    top_n: int = 5,
+) -> list[dict]:
     global _df, _vectorizer, _tfidf_matrix
 
     if _vectorizer is None:
         load_model()
 
-    query_parts = [
+    # ── Expand keywords with related dataset terms ──────────────────────────
+    skills_exp    = expand_keywords(skills)
+    interests_exp = expand_keywords(interests)
+    hobbies_exp   = expand_keywords(hobbies)
+
+    # Build query: original terms weighted 2× by repetition, expansions once
+    original_text = " ".join([
         ", ".join(s.lower() for s in skills),
         ", ".join(i.lower() for i in interests),
         ", ".join(h.lower() for h in hobbies),
-    ]
-    query_text = " ".join(query_parts)
+    ])
+    expanded_text = " ".join([
+        " ".join(skills_exp),
+        " ".join(interests_exp),
+        " ".join(hobbies_exp),
+    ])
+    # Repeat original so it outweighs expansions
+    query_text = f"{original_text} {original_text} {expanded_text}"
 
-    query_vec = _vectorizer.transform([query_text])
+    query_vec    = _vectorizer.transform([query_text])
     similarities = cosine_similarity(query_vec, _tfidf_matrix).flatten()
 
-    top_indices = similarities.argsort()[::-1][:20]
+    top_indices = similarities.argsort()[::-1][:25]
 
-    career_scores = Counter()
-    career_profile_count = Counter()
+    career_scores: Counter = Counter()
+    career_profile_count: Counter = Counter()
 
     for idx in top_indices:
         sim = float(similarities[idx])
@@ -140,34 +439,37 @@ def predict_careers(skills: list, interests: list, hobbies: list, top_n: int = 5
             career_scores[career] += sim
             career_profile_count[career] += 1
 
+    # Fallback: return most frequent careers if no good match
     if not career_scores:
-        all_career_counts = Counter()
+        all_counts: Counter = Counter()
         for _, row in _df.iterrows():
             for c in str(row["Recommended_Careers"]).split(";"):
-                all_career_counts[c.strip()] += 1
+                all_counts[c.strip()] += 1
         results = []
-        for career, count in all_career_counts.most_common(top_n):
+        for career, count in all_counts.most_common(top_n):
             ctx = get_career_context(career, top_n=4)
             results.append({
-                "career": career,
+                "career":           career,
                 "match_percentage": 50,
-                "profile_count": count,
-                "common_skills": ctx["skills"],
+                "profile_count":    count,
+                "common_skills":    ctx["skills"],
                 "common_interests": ctx["interests"],
+                "expanded_terms":   [],
             })
         return results
 
-    max_score = max(career_scores.values()) if career_scores else 1
+    max_score = max(career_scores.values())
     results = []
     for career, score in career_scores.most_common(top_n):
         pct = min(99, int((score / max_score) * 95) + 5)
         ctx = get_career_context(career, top_n=4)
         results.append({
-            "career": career,
+            "career":           career,
             "match_percentage": pct,
-            "profile_count": career_profile_count[career],
-            "common_skills": ctx["skills"],
+            "profile_count":    career_profile_count[career],
+            "common_skills":    ctx["skills"],
             "common_interests": ctx["interests"],
+            "expanded_terms":   skills_exp + interests_exp + hobbies_exp,
         })
 
     return results

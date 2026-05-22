@@ -2,7 +2,11 @@ import os
 import re
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from ml_engine import load_model, predict_careers as tfidf_predict, get_career_context, get_all_careers
+from ml_engine import (
+    load_model, predict_careers as tfidf_predict,
+    get_career_context, get_all_careers,
+    expand_keywords, get_keyword_relations,
+)
 import ollama_engine as llm
 import gpt2_engine as gpt2
 
@@ -699,6 +703,26 @@ def chat():
     llm.clear_history(session_id)
     return jsonify({"response": GREETING_FALLBACK, "state": "skills",
                     "collected": {"skills": [], "interests": [], "hobbies": []}, "predictions": None})
+
+
+@app.route("/keyword-relations", methods=["GET", "POST"])
+def keyword_relations():
+    """
+    Returns dataset terms related to a given keyword via co-occurrence.
+    GET  ?keyword=leadership
+    POST { "keyword": "leadership" }
+    """
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        keyword = data.get("keyword", "").strip()
+    else:
+        keyword = request.args.get("keyword", "").strip()
+    if not keyword:
+        return jsonify({"error": "keyword is required"}), 400
+    result = get_keyword_relations(keyword)
+    expanded = expand_keywords([keyword])
+    result["expanded_query_terms"] = expanded
+    return jsonify(result)
 
 
 @app.route("/predict", methods=["POST"])

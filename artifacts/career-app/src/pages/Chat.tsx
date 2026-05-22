@@ -182,7 +182,7 @@ export default function Chat() {
     if (!hasStarted && !isReadOnly) {
       setHasStarted(true);
       sendMessageMutation.mutate(
-        { data: { message: "", state: "greeting", collected } },
+        { data: { message: "", state: "greeting", collected, sessionId: activeSessionId } },
         {
           onSuccess: (data) => {
             const botMsg: ChatMessage = {
@@ -213,7 +213,7 @@ export default function Chat() {
     setInputValue("");
 
     sendMessageMutation.mutate(
-      { data: { message: userMsg.content, state: chatState, collected } },
+      { data: { message: userMsg.content, state: chatState, collected, sessionId: activeSessionId } },
       {
         onSuccess: (data) => {
           const botMsg: ChatMessage = {

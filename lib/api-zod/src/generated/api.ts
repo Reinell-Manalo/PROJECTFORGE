@@ -27,7 +27,8 @@ export const SendChatMessageBody = zod.object({
   "skills": zod.array(zod.string()).optional(),
   "interests": zod.array(zod.string()).optional(),
   "hobbies": zod.array(zod.string()).optional()
-}).optional()
+}).optional(),
+  "sessionId": zod.string().optional().describe('Optional session ID for conversation history tracking')
 })
 
 export const SendChatMessageResponse = zod.object({

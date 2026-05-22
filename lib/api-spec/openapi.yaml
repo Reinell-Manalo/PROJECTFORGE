@@ -87,6 +87,9 @@ components:
           enum: [greeting, skills, interests, hobbies, predict, done]
         collected:
           $ref: "#/components/schemas/CollectedProfile"
+        sessionId:
+          type: string
+          description: Optional session ID for conversation history tracking
       required:
         - message
         - state

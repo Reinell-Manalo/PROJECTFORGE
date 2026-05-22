@@ -14,4 +14,6 @@ export interface ChatMessageInput {
   /** Current conversation state */
   state: ChatMessageInputState;
   collected?: CollectedProfile;
+  /** Optional session ID for conversation history tracking */
+  sessionId?: string;
 }

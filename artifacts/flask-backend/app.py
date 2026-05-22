@@ -81,6 +81,39 @@ def parse_list_input(text: str) -> list:
     return [i.strip().strip("-•").strip() for i in result if i.strip() and len(i.strip()) > 1][:15]
 
 
+_SOCIAL_WORDS = {
+    "hi", "hello", "hey", "hiya", "howdy", "greetings", "sup", "yo",
+    "thanks", "thank", "thankyou", "ty", "thx",
+    "ok", "okay", "k", "kk", "alright", "alrighty",
+    "sure", "yep", "yeah", "yes", "yup", "yea",
+    "nope", "no", "nah",
+    "great", "cool", "nice", "awesome", "wow", "amazing", "fantastic",
+    "lol", "haha", "hehe", "lmao", "rofl",
+    "bye", "goodbye", "cya", "later",
+    "good morning", "good afternoon", "good evening", "good night",
+    "sounds good", "got it", "understood", "i see",
+    "interesting", "oh", "ah", "uh", "hmm", "hm",
+    "what", "okay thanks", "ok thanks", "oops", "sorry", "excuse me",
+}
+
+_SOCIAL_RESPONSES = {
+    "skills": [
+        "Hey, great to meet you! I'm CareerAI — I match your profile against 1,000 real career profiles. To get started, what are your top skills? For example: Python, Project Management, or Graphic Design.",
+        "Hello! I'm here to help you find your ideal career path. First up — what skills do you have? Feel free to list them: e.g. Data Analysis, Leadership, or UX Design.",
+        "Hi there! Let's discover your best career matches. Could you share your skills? For example: Python, Marketing, Public Speaking, or Software Engineering.",
+    ],
+    "interests": [
+        "Got your skills — now let's talk about what you love! What topics or fields genuinely excite you? For example: Artificial Intelligence, Renewable Energy, or Creative Writing.",
+        "Thanks! Now I'd love to know what makes you tick. What are your interests or passions? For example: AI, Entrepreneurship, Healthcare, or Design.",
+        "Appreciated! One more area — what topics genuinely interest you? For example: Technology, Finance, Science, or the Arts.",
+    ],
+    "hobbies": [
+        "Almost there! What do you enjoy doing in your free time? For example: Photography, Chess, Rock Climbing, or Gaming.",
+        "We're nearly done! What are your hobbies? For example: Reading, Music, Travel, or Cooking.",
+        "Just one more thing — what hobbies or activities do you enjoy outside of work? For example: Photography, Chess, or Coding.",
+    ],
+}
+
 _QUESTION_STARTERS = (
     "i'd like", "i would like", "i want to", "i want a", "i need",
     "can you", "could you", "would you", "should i", "will you",
@@ -92,22 +125,39 @@ _QUESTION_STARTERS = (
 )
 
 
+def is_social(text: str) -> bool:
+    """Return True when the message is a greeting, acknowledgement, or social filler."""
+    t = text.lower().strip().rstrip("!.,?").strip()
+    if len(t) <= 2:
+        return True
+    return t in _SOCIAL_WORDS
+
+
 def is_off_topic(text: str, parsed: list) -> bool:
     """Return True when the user typed a question/statement instead of list items."""
     if not text:
         return False
+    if is_social(text):
+        return True
     t = text.lower().strip()
-    # Starts with a known question/request phrase
     if any(t.startswith(s) for s in _QUESTION_STARTERS):
         return True
-    # Parsed items that are very long are sentences, not skill/interest names
     if parsed and max(len(item.split()) for item in parsed) > 6:
         return True
     return False
 
 
+def social_response(state: str) -> str:
+    """Warm, conversational reply for greetings/social inputs that redirects to the question."""
+    import random
+    options = _SOCIAL_RESPONSES.get(state, [
+        "Nice to chat! Let's keep going — I need a bit more info to find your best career matches."
+    ])
+    return random.choice(options)
+
+
 def clarify_response(state: str, user_message: str) -> str:
-    """A concise, friendly redirect when the user didn't provide list items."""
+    """A concise, friendly redirect when the user typed a question instead of list items."""
     labels = {"skills": ("skills", "Python, Data Analysis, or Project Management"),
                "interests": ("interests", "Artificial Intelligence, Renewable Energy, or Creative Writing"),
                "hobbies": ("hobbies", "Photography, Chess, or Rock Climbing")}
@@ -164,6 +214,8 @@ def chat():
     # ── SKILLS ────────────────────────────────────────────────────────────────
     if state == "skills":
         parsed = parse_list_input(user_message)
+        if user_message and is_social(user_message):
+            return jsonify({"response": social_response("skills"), "state": "skills", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
             response = clarify_response("skills", user_message)
             return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
@@ -178,6 +230,8 @@ def chat():
     # ── INTERESTS ─────────────────────────────────────────────────────────────
     if state == "interests":
         parsed = parse_list_input(user_message)
+        if user_message and is_social(user_message):
+            return jsonify({"response": social_response("interests"), "state": "interests", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
             response = clarify_response("interests", user_message)
             return jsonify({"response": response, "state": "interests", "collected": collected, "predictions": None})
@@ -192,6 +246,8 @@ def chat():
     # ── HOBBIES ───────────────────────────────────────────────────────────────
     if state == "hobbies":
         parsed = parse_list_input(user_message)
+        if user_message and is_social(user_message):
+            return jsonify({"response": social_response("hobbies"), "state": "hobbies", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
             response = clarify_response("hobbies", user_message)
             return jsonify({"response": response, "state": "hobbies", "collected": collected, "predictions": None})

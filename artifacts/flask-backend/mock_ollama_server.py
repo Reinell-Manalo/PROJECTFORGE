@@ -105,11 +105,17 @@ def _generate(system: str, user_msg: str) -> str:
     if "just shared their skills" in s:
         skills_raw = _extract(r"just shared their skills:\s*([^\n.]+)", system)
         skills = _list_from(skills_raw) if skills_raw else _list_from(user_msg)
-        if not skills:
-            return ("Interesting background! Now tell me about your interests — "
-                    "fields or topics that genuinely excite you, like AI, Renewable Energy, "
-                    "Creative Writing, or Entrepreneurship.")
-        highlight = skills[:2]
+
+        # Validate skills look like actual skills (not social words or junk)
+        _social = {"hi", "hello", "hey", "thanks", "ok", "okay", "sure", "great",
+                   "cool", "nice", "yes", "no", "yep", "nope", "what", "hmm"}
+        real_skills = [sk for sk in skills if sk.lower().strip() not in _social and len(sk.strip()) > 2]
+
+        if not real_skills:
+            return ("I didn't quite catch that — could you list your actual skills? "
+                    "For example: Python, Project Management, Data Analysis, or Graphic Design.")
+
+        highlight = real_skills[:2]
         compliments = {
             "python": "Python is huge right now",
             "machine learning": "Machine Learning opens so many doors",
@@ -120,14 +126,20 @@ def _generate(system: str, user_msg: str) -> str:
             "leadership": "leadership is rare and highly valued",
             "writing": "writing well is a superpower",
             "marketing": "marketing skills translate across industries",
+            "java": "Java remains a powerhouse language",
+            "javascript": "JavaScript is everywhere these days",
+            "sql": "SQL is one of the most in-demand skills",
+            "excel": "Excel proficiency is valued across every industry",
+            "research": "research skills are the backbone of great decisions",
+            "finance": "finance skills open doors in nearly every sector",
         }
         comment = next(
-            (v for k, v in compliments.items() if any(k in s.lower() for s in highlight)),
-            f"{highlight[0]} is a strong skill to have"
+            (v for k, v in compliments.items() if any(k in sk.lower() for sk in highlight)),
+            f"{highlight[0]} is a solid skill to build on"
         )
         return (
             f"Nice! {comment}. "
-            f"With {_oxford(highlight)} in your toolkit, you're already ahead of the curve. "
+            f"With {_oxford(highlight)} in your toolkit, you're already in a strong position. "
             "Now — what topics or fields genuinely excite you? "
             "Think about things like Artificial Intelligence, Renewable Energy, "
             "Creative Writing, Entrepreneurship, or anything else that draws you in."

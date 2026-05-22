@@ -1,4 +1,5 @@
 import os
+import re
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from ml_engine import load_model, predict_careers, get_career_context, get_all_careers
@@ -13,8 +14,14 @@ load_model()
 
 GREETING_FALLBACK = (
     "Hello! I'm CareerAI, your personal career advisor. "
-    "I'll help you discover the best career paths based on your unique profile. "
-    "Let's start — what are your top skills? "
+    "I can help you in two ways:\n\n"
+    "**A)** Discover which careers best match your skills, interests, and hobbies\n"
+    "**B)** Find out what skills and traits are typically needed for a specific career you have in mind\n\n"
+    "Which would you prefer? (Type **A** or **B**, or just tell me which career you're aiming for!)"
+)
+
+SKILLS_PROMPT = (
+    "Great! Let's build your profile. What are your top skills? "
     "(e.g. Python, Project Management, Graphic Design, Public Speaking)"
 )
 
@@ -239,6 +246,69 @@ def is_asking_about_careers(msg: str) -> bool:
     return any(t in ml for t in _CAREER_LIST_TRIGGERS)
 
 
+# ── Career intent detection ───────────────────────────────────────────────────
+
+_CAREER_INTENT_RE = re.compile(
+    r"(?:"
+    r"i(?:'d| would)?(?:\s+really)?\s+(?:like|want|hope|plan|love)\s+to\s+(?:be(?:come)?|work as|get into|pursue)|"
+    r"i(?:'m| am)\s+(?:interested in (?:being|becoming)|aspiring to be(?:come)?)|"
+    r"my\s+(?:goal|dream|aspiration)(?:\s+is)?\s+(?:to be(?:come)?|to work as)|"
+    r"i\s+aspire\s+to\s+be(?:come)?|"
+    r"i(?:'d| would)\s+love\s+to\s+be(?:come)?"
+    r")"
+    r"(?:\s+a(?:n)?)?\s+(.+?)(?:\s*$|[.,!?])",
+    re.IGNORECASE,
+)
+
+
+def extract_desired_career(msg: str) -> str | None:
+    """Return the best-matching CSV career if the user expresses a career intent."""
+    m = _CAREER_INTENT_RE.search(msg)
+    if not m:
+        return None
+    candidate = m.group(1).strip().lower()
+    if not candidate or len(candidate) < 2:
+        return None
+    careers = get_all_careers()
+    candidate_words = {w for w in candidate.split() if len(w) > 2}
+    best, best_score = None, 0
+    for career in careers:
+        career_words = {w.lower() for w in career.split() if len(w) > 2}
+        overlap = len(candidate_words & career_words)
+        if overlap > best_score:
+            best_score, best = overlap, career
+    if best_score > 0:
+        return best
+    for career in careers:
+        if any(w in career.lower() for w in candidate.split() if len(w) > 3):
+            return career
+    return None
+
+
+def format_career_traits(career: str) -> str:
+    """Format get_career_context() output into a readable trait summary."""
+    ctx = get_career_context(career, top_n=5)
+    lines = [f"Here's what our dataset shows for **{career}** professionals:\n"]
+    if ctx["skills"]:
+        lines.append(f"- **Skills:** {', '.join(ctx['skills'])}")
+    if ctx["interests"]:
+        lines.append(f"- **Interests:** {', '.join(ctx['interests'])}")
+    if ctx["hobbies"]:
+        lines.append(f"- **Hobbies:** {', '.join(ctx['hobbies'])}")
+    lines.append(f"\n_(Based on {ctx['total_profiles']} matching profiles in our dataset)_")
+    return "\n".join(lines)
+
+
+def career_choice_prompt(career: str) -> str:
+    """Ask the user whether they want traits or career discovery for a detected career."""
+    return (
+        f"It sounds like you're aiming to become a **{career}**! Would you like me to:\n\n"
+        f"**A)** Show what skills and traits are typically needed to become a {career} (from our dataset)\n"
+        f"**B)** Continue discovering which careers best match your overall profile\n\n"
+        f"(Either way, I'll keep building your career profile!)"
+    )
+
+
 def career_list_response(state: str, predictions: list | None = None) -> str:
     """Build a response listing all careers from the dataset."""
     careers = get_all_careers()
@@ -321,11 +391,98 @@ def chat():
         llm.clear_history(session_id)
         response = (llm.greet(session_id) if use_llm else None) or GREETING_FALLBACK
         llm.add_to_history(session_id, "assistant", response)
+        return jsonify({"response": response, "state": "mode_choice", "collected": collected, "predictions": None})
+
+    # ── MODE CHOICE (A: discover / B: learn traits for specific career) ────────
+    if state == "mode_choice":
+        ml = user_message.lower()
+        # User directly expresses a career intent (e.g. "I want to be a data scientist")
+        detected = extract_desired_career(user_message)
+        if detected:
+            traits = format_career_traits(detected)
+            response = f"{traits}\n\nNow let's build your profile to find your best matches! {SKILLS_PROMPT}"
+            llm.add_to_history(session_id, "assistant", response)
+            return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
+        # User picks B — wants traits for a specific career
+        wants_traits = (
+            ml.strip() in {"b", "b)", "2"}
+            or any(w in ml for w in [
+                "b)", "trait", "specific", "need", "require", "learn",
+                "what it take", "what do i need", "skill needed", "skills needed",
+                "how to become", "how do i become", "what should",
+            ])
+        )
+        if wants_traits:
+            response = "Which career are you aiming for? (e.g. Software Engineer, Data Scientist, Product Manager)"
+            llm.add_to_history(session_id, "assistant", response)
+            return jsonify({"response": response, "state": "career_name", "collected": collected, "predictions": None})
+        # Default / A — discover careers via profile
+        response = SKILLS_PROMPT
+        llm.add_to_history(session_id, "assistant", response)
         return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
+
+    # ── CAREER NAME (user names a specific career for trait lookup) ────────────
+    if state == "career_name":
+        # Try to extract via intent pattern first, then direct name matching
+        detected = extract_desired_career(user_message)
+        if not detected:
+            # Scored name match — most overlapping words wins (avoids first-match bias)
+            msg_lower = user_message.lower()
+            best, best_score = None, 0
+            for career in get_all_careers():
+                career_words = [w.lower() for w in career.split() if len(w) > 2]
+                score = sum(1 for w in career_words if w in msg_lower)
+                if score > best_score:
+                    best_score, best = score, career
+            if best_score > 0:
+                detected = best
+        if detected:
+            traits = format_career_traits(detected)
+            response = f"{traits}\n\nNow let's discover how well your profile matches this and other careers! {SKILLS_PROMPT}"
+            llm.add_to_history(session_id, "assistant", response)
+            return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
+        # Could not match — ask again
+        response = (
+            "I couldn't find that career in our database. Here are the ones I know about:\n\n"
+            + ", ".join(get_all_careers())
+            + "\n\nWhich one would you like to explore?"
+        )
+        llm.add_to_history(session_id, "assistant", response)
+        return jsonify({"response": response, "state": "career_name", "collected": collected, "predictions": None})
+
+    # ── CAREER CHOICE (mid-conversation A/B for a detected career intent) ──────
+    if state == "career_choice":
+        ml = user_message.lower()
+        pending_career = collected.get("_pending_career", "")
+        return_state = collected.get("_return_state", "skills")
+        # Clean up temporary keys before returning
+        collected.pop("_pending_career", None)
+        collected.pop("_return_state", None)
+        wants_traits = any(w in ml for w in [
+            "a)", "a ", " a", "trait", "skill", "need", "require", "learn",
+            "what it take", "how to become", "show me", "tell me",
+        ])
+        if wants_traits and pending_career:
+            traits = format_career_traits(pending_career)
+            state_labels = {"skills": "skills", "interests": "interests", "hobbies": "hobbies"}
+            cont = state_labels.get(return_state, "profile info")
+            response = f"{traits}\n\nGreat insight! Now, back to building your profile — what are your {cont}?"
+            llm.add_to_history(session_id, "assistant", response)
+        else:
+            labels = {"skills": "skills", "interests": "interests", "hobbies": "hobbies"}
+            cont = labels.get(return_state, "profile info")
+            response = f"No problem — let's focus on finding your best career matches! What are your {cont}?"
+            llm.add_to_history(session_id, "assistant", response)
+        return jsonify({"response": response, "state": return_state, "collected": collected, "predictions": None})
 
     # ── SKILLS ────────────────────────────────────────────────────────────────
     if state == "skills":
         parsed = parse_list_input(user_message)
+        if user_message and extract_desired_career(user_message):
+            career = extract_desired_career(user_message)
+            collected["_pending_career"] = career
+            collected["_return_state"] = "skills"
+            return jsonify({"response": career_choice_prompt(career), "state": "career_choice", "collected": collected, "predictions": None})
         if user_message and is_asking_about_careers(user_message):
             return jsonify({"response": career_list_response("skills"), "state": "skills", "collected": collected, "predictions": None})
         if user_message and is_social(user_message):
@@ -347,6 +504,11 @@ def chat():
     # ── INTERESTS ─────────────────────────────────────────────────────────────
     if state == "interests":
         parsed = parse_list_input(user_message)
+        if user_message and extract_desired_career(user_message):
+            career = extract_desired_career(user_message)
+            collected["_pending_career"] = career
+            collected["_return_state"] = "interests"
+            return jsonify({"response": career_choice_prompt(career), "state": "career_choice", "collected": collected, "predictions": None})
         if user_message and is_asking_about_careers(user_message):
             return jsonify({"response": career_list_response("interests"), "state": "interests", "collected": collected, "predictions": None})
         if user_message and is_social(user_message):
@@ -368,6 +530,11 @@ def chat():
     # ── HOBBIES ───────────────────────────────────────────────────────────────
     if state == "hobbies":
         parsed = parse_list_input(user_message)
+        if user_message and extract_desired_career(user_message):
+            career = extract_desired_career(user_message)
+            collected["_pending_career"] = career
+            collected["_return_state"] = "hobbies"
+            return jsonify({"response": career_choice_prompt(career), "state": "career_choice", "collected": collected, "predictions": None})
         if user_message and is_asking_about_careers(user_message):
             return jsonify({"response": career_list_response("hobbies"), "state": "hobbies", "collected": collected, "predictions": None})
         if user_message and is_social(user_message):
@@ -415,7 +582,7 @@ def chat():
             llm.add_to_history(session_id, "assistant", response)
             return jsonify({
                 "response": response,
-                "state": "skills",
+                "state": "mode_choice",
                 "collected": {"skills": [], "interests": [], "hobbies": []},
                 "predictions": None,
             })

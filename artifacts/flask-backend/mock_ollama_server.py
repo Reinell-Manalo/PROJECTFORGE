@@ -95,10 +95,31 @@ def _generate(system: str, user_msg: str) -> str:
             "Hi! I'm CareerAI, here to help you find your ideal career path.",
         ]
         return (
-            f"{random.choice(openers)} I match your unique profile against a database "
-            "of 1,000 real career profiles to find your best-fit paths. "
-            "Let's get started — what are your top skills? "
-            "For example: Python, Public Speaking, Project Management, or Graphic Design."
+            f"{random.choice(openers)} I match your profile against a database "
+            "of 1,000 real career profiles. I can help you in two ways:\n\n"
+            "**A)** Discover which careers best match your skills, interests, and hobbies\n"
+            "**B)** Find out what skills and traits are typically needed for a specific career you have in mind\n\n"
+            "Which would you prefer? (Type **A** or **B**, or just tell me the career you're aiming for!)"
+        )
+
+    # ── Mode choice ────────────────────────────────────────────────────────────
+    if "mode_choice" in s or "asking the user to choose" in s:
+        msg_lower = user_msg.lower()
+        wants_traits = any(w in msg_lower for w in ["b", "trait", "specific", "need", "learn", "how to"])
+        if wants_traits:
+            return "Which career are you aiming for? (e.g. Software Engineer, Data Scientist, Product Manager)"
+        return (
+            "Let's start building your profile! What are your top skills? "
+            "For example: Python, Project Management, Graphic Design, or Data Analysis."
+        )
+
+    # ── Career name lookup ─────────────────────────────────────────────────────
+    if "career_name" in s or "which career are you aiming" in s:
+        career_raw = user_msg.strip().rstrip(".,!")
+        return (
+            f"Let me pull up what our dataset shows for **{career_raw}** professionals — "
+            "skills, interests, and hobbies that are common in that field. "
+            "Now let's also build your profile to find your best-fit careers overall!"
         )
 
     # ── Skills acknowledgement ─────────────────────────────────────────────────

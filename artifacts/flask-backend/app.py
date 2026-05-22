@@ -81,6 +81,50 @@ def parse_list_input(text: str) -> list:
     return [i.strip().strip("-•").strip() for i in result if i.strip() and len(i.strip()) > 1][:15]
 
 
+_QUESTION_STARTERS = (
+    "i'd like", "i would like", "i want to", "i want a", "i need",
+    "can you", "could you", "would you", "should i", "will you",
+    "what ", "how ", "why ", "when ", "where ", "who ", "which ",
+    "tell me", "show me", "help me", "give me", "find me",
+    "please ", "do you", "are you", "is it", "i don't know",
+    "i'm not sure", "i have no", "not sure", "i'm unsure",
+    "predict", "predict my", "my future", "my career", "find my",
+)
+
+
+def is_off_topic(text: str, parsed: list) -> bool:
+    """Return True when the user typed a question/statement instead of list items."""
+    if not text:
+        return False
+    t = text.lower().strip()
+    # Starts with a known question/request phrase
+    if any(t.startswith(s) for s in _QUESTION_STARTERS):
+        return True
+    # Parsed items that are very long are sentences, not skill/interest names
+    if parsed and max(len(item.split()) for item in parsed) > 4:
+        return True
+    return False
+
+
+def clarify_response(state: str, user_message: str) -> str:
+    """A concise, friendly redirect when the user didn't provide list items."""
+    labels = {"skills": ("skills", "Python, Data Analysis, or Project Management"),
+               "interests": ("interests", "Artificial Intelligence, Renewable Energy, or Creative Writing"),
+               "hobbies": ("hobbies", "Photography, Chess, or Rock Climbing")}
+    label, example = labels.get(state, ("details", "anything relevant"))
+    msg_lower = user_message.lower()
+    if "career" in msg_lower or "future" in msg_lower or "predict" in msg_lower:
+        return (
+            f"I'd love to predict your career! To do that accurately, I first need to learn "
+            f"a bit about you. Could you share your {label}? "
+            f"For example: {example}."
+        )
+    return (
+        f"I want to make sure I give you the most accurate career matches! "
+        f"Could you share your {label}? Just list them — for example: {example}."
+    )
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 @app.route("/health", methods=["GET"])
@@ -119,8 +163,12 @@ def chat():
 
     # ── SKILLS ────────────────────────────────────────────────────────────────
     if state == "skills":
+        parsed = parse_list_input(user_message)
+        if user_message and is_off_topic(user_message, parsed):
+            response = clarify_response("skills", user_message)
+            return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
         if user_message:
-            collected["skills"] = parse_list_input(user_message)
+            collected["skills"] = parsed
         llm.add_to_history(session_id, "user", user_message)
         response = (llm.respond_to_skills(session_id, user_message, collected["skills"]) if use_llm else None) \
                    or fallback_skills(collected["skills"])
@@ -129,8 +177,12 @@ def chat():
 
     # ── INTERESTS ─────────────────────────────────────────────────────────────
     if state == "interests":
+        parsed = parse_list_input(user_message)
+        if user_message and is_off_topic(user_message, parsed):
+            response = clarify_response("interests", user_message)
+            return jsonify({"response": response, "state": "interests", "collected": collected, "predictions": None})
         if user_message:
-            collected["interests"] = parse_list_input(user_message)
+            collected["interests"] = parsed
         llm.add_to_history(session_id, "user", user_message)
         response = (llm.respond_to_interests(session_id, user_message, collected["interests"], collected.get("skills", [])) if use_llm else None) \
                    or fallback_interests(collected["interests"])
@@ -139,8 +191,12 @@ def chat():
 
     # ── HOBBIES ───────────────────────────────────────────────────────────────
     if state == "hobbies":
+        parsed = parse_list_input(user_message)
+        if user_message and is_off_topic(user_message, parsed):
+            response = clarify_response("hobbies", user_message)
+            return jsonify({"response": response, "state": "hobbies", "collected": collected, "predictions": None})
         if user_message:
-            collected["hobbies"] = parse_list_input(user_message)
+            collected["hobbies"] = parsed
         llm.add_to_history(session_id, "user", user_message)
 
         # Acknowledge hobbies first

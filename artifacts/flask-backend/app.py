@@ -76,7 +76,7 @@ def parse_list_input(text: str) -> list:
     if not text:
         return []
     result = [text]
-    for sep in [",", ";", "/", "\n", "|"]:
+    for sep in [",", ";", "/", "\n", "|", " and "]:
         result = [part for item in result for part in item.split(sep)]
     return [i.strip().strip("-•").strip() for i in result if i.strip() and len(i.strip()) > 1][:15]
 
@@ -101,7 +101,7 @@ def is_off_topic(text: str, parsed: list) -> bool:
     if any(t.startswith(s) for s in _QUESTION_STARTERS):
         return True
     # Parsed items that are very long are sentences, not skill/interest names
-    if parsed and max(len(item.split()) for item in parsed) > 4:
+    if parsed and max(len(item.split()) for item in parsed) > 6:
         return True
     return False
 

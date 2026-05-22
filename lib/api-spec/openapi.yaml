@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: career
+    description: Career prediction and chat operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /chat:
+    post:
+      operationId: sendChatMessage
+      tags: [career]
+      summary: Send a chat message to the career advisor bot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatMessageInput"
+      responses:
+        "200":
+          description: Bot response with updated state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+
+  /predict:
+    post:
+      operationId: predictCareers
+      tags: [career]
+      summary: Predict career recommendations based on user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileInput"
+      responses:
+        "200":
+          description: List of career recommendations with match scores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictionResult"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +75,94 @@ components:
       required:
         - status
 
+    ChatMessageInput:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The user's message
+        state:
+          type: string
+          description: Current conversation state
+          enum: [greeting, skills, interests, hobbies, predict, done]
+        collected:
+          $ref: "#/components/schemas/CollectedProfile"
+      required:
+        - message
+        - state
+
+    CollectedProfile:
+      type: object
+      properties:
+        skills:
+          type: array
+          items:
+            type: string
+        interests:
+          type: array
+          items:
+            type: string
+        hobbies:
+          type: array
+          items:
+            type: string
+
+    CareerMatch:
+      type: object
+      properties:
+        career:
+          type: string
+        match_percentage:
+          type: integer
+        profile_count:
+          type: integer
+      required:
+        - career
+        - match_percentage
+        - profile_count
+
+    ChatResponse:
+      type: object
+      properties:
+        response:
+          type: string
+          description: Bot's reply message
+        state:
+          type: string
+          description: New conversation state
+        collected:
+          $ref: "#/components/schemas/CollectedProfile"
+        predictions:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/CareerMatch"
+      required:
+        - response
+        - state
+        - collected
+
+    ProfileInput:
+      type: object
+      properties:
+        skills:
+          type: array
+          items:
+            type: string
+        interests:
+          type: array
+          items:
+            type: string
+        hobbies:
+          type: array
+          items:
+            type: string
+
+    PredictionResult:
+      type: object
+      properties:
+        predictions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CareerMatch"
+      required:
+        - predictions

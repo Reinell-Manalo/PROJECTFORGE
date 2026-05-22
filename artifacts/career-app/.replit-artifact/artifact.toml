@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Career Prediction"
+version = "1.0.0"
+id = "artifacts/career-app"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 26097
+
+[services.development]
+run = "pnpm --filter @workspace/career-app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/career-app", "run", "build" ]
+publicDir = "artifacts/career-app/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "26097"
+BASE_PATH = "/"

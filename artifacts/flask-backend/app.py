@@ -78,7 +78,7 @@ def parse_list_input(text: str) -> list:
     result = [text]
     for sep in [",", ";", "/", "\n", "|", " and "]:
         result = [part for item in result for part in item.split(sep)]
-    return [i.strip().strip("-•").strip() for i in result if i.strip() and len(i.strip()) > 1][:15]
+    return [i.strip().strip("-•").strip() for i in result if i.strip()][:15]
 
 
 _SOCIAL_WORDS = {
@@ -142,10 +142,10 @@ _QUESTION_STARTERS = (
 
 
 def is_social(text: str) -> bool:
-    """Return True when the message is a greeting, acknowledgement, or social filler."""
+    """Return True when the message is a greeting, acknowledgement, or social filler.
+    Note: does NOT blanket-block short inputs — 'Go', 'AI', 'R' are valid terms.
+    """
     t = text.lower().strip().rstrip("!.,?").strip()
-    if len(t) <= 2:
-        return True
     return t in _SOCIAL_WORDS
 
 
@@ -172,18 +172,55 @@ def social_response(state: str) -> str:
     return random.choice(options)
 
 
-def has_real_skills(parsed: list) -> bool:
-    """Return True if at least one parsed item looks like a real skill.
-    A real skill is either multi-word (e.g. 'machine learning') or a known
-    single-word skill token (e.g. 'python', 'excel').
-    """
+_INTEREST_TOKENS = {
+    "ai", "tech", "technology", "science", "finance", "medicine", "healthcare",
+    "law", "education", "environment", "sustainability", "energy", "space",
+    "art", "design", "music", "sports", "gaming", "travel", "fashion",
+    "food", "cooking", "business", "entrepreneurship", "economics",
+    "psychology", "philosophy", "history", "politics", "religion",
+    "astronomy", "biology", "chemistry", "physics", "mathematics", "maths",
+    "literature", "writing", "journalism", "media", "film", "animation",
+    "architecture", "engineering", "robotics", "blockchain", "crypto",
+    "cybersecurity", "research", "data", "analytics", "marketing", "sales",
+}
+
+_HOBBY_TOKENS = {
+    "chess", "gaming", "cooking", "reading", "writing", "painting",
+    "photography", "running", "cycling", "yoga", "meditation", "hiking",
+    "climbing", "swimming", "dancing", "singing", "drawing", "sculpting",
+    "knitting", "sewing", "gardening", "fishing", "hunting", "camping",
+    "traveling", "travel", "surfing", "skateboarding", "boxing", "wrestling",
+    "football", "basketball", "baseball", "tennis", "golf", "cricket",
+    "badminton", "volleyball", "coding", "programming", "blogging",
+    "podcasting", "vlogging", "streaming", "baking", "brewing", "woodworking",
+    "crafting", "collecting", "origami", "calligraphy", "archery", "fencing",
+}
+
+
+def _has_real_items(parsed: list, token_set: set) -> bool:
+    """Generic check: at least one item is multi-word OR in the given token set."""
     for item in parsed:
         words = item.lower().strip().split()
         if len(words) > 1:
             return True
-        if words and words[0] in _SKILL_TOKENS:
+        if words and words[0] in token_set:
             return True
     return False
+
+
+def has_real_skills(parsed: list) -> bool:
+    """Return True if at least one parsed item looks like a real skill."""
+    return _has_real_items(parsed, _SKILL_TOKENS)
+
+
+def has_real_interests(parsed: list) -> bool:
+    """Return True if at least one parsed item looks like a real interest."""
+    return _has_real_items(parsed, _INTEREST_TOKENS)
+
+
+def has_real_hobbies(parsed: list) -> bool:
+    """Return True if at least one parsed item looks like a real hobby."""
+    return _has_real_items(parsed, _HOBBY_TOKENS)
 
 
 def clarify_response(state: str, user_message: str) -> str:
@@ -268,6 +305,9 @@ def chat():
         if user_message and is_off_topic(user_message, parsed):
             response = clarify_response("interests", user_message)
             return jsonify({"response": response, "state": "interests", "collected": collected, "predictions": None})
+        if user_message and parsed and not has_real_interests(parsed):
+            response = clarify_response("interests", user_message)
+            return jsonify({"response": response, "state": "interests", "collected": collected, "predictions": None})
         if user_message:
             collected["interests"] = parsed
         llm.add_to_history(session_id, "user", user_message)
@@ -282,6 +322,9 @@ def chat():
         if user_message and is_social(user_message):
             return jsonify({"response": social_response("hobbies"), "state": "hobbies", "collected": collected, "predictions": None})
         if user_message and is_off_topic(user_message, parsed):
+            response = clarify_response("hobbies", user_message)
+            return jsonify({"response": response, "state": "hobbies", "collected": collected, "predictions": None})
+        if user_message and parsed and not has_real_hobbies(parsed):
             response = clarify_response("hobbies", user_message)
             return jsonify({"response": response, "state": "hobbies", "collected": collected, "predictions": None})
         if user_message:

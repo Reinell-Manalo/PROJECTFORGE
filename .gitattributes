@@ -5,3 +5,5 @@ artifacts/flask-backend/gpt2_model/checkpoint-400/optimizer.pt filter=lfs diff=l
 artifacts/flask-backend/gpt2_model/checkpoint-750/model.safetensors filter=lfs diff=lfs merge=lfs -text
 artifacts/flask-backend/gpt2_model/checkpoint-750/optimizer.pt filter=lfs diff=lfs merge=lfs -text
 artifacts/flask-backend/gpt2_model/model.safetensors filter=lfs diff=lfs merge=lfs -text
+artifacts/flask-backend/gpt2_model/checkpoint-600/model.safetensors filter=lfs diff=lfs merge=lfs -text
+artifacts/flask-backend/gpt2_model/checkpoint-600/optimizer.pt filter=lfs diff=lfs merge=lfs -text

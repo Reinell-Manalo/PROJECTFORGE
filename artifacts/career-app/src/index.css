@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=Orbitron:wght@700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=Orbitron:wght@700;900&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
@@ -50,49 +50,48 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* ── Light mode (default :root) ─────────────────────────────────────────────── */
+/* ── Light mode (default) — minimalist white/blue ──────────────────────────── */
 :root {
-  --button-outline: rgba(10, 77, 146, 0.12);
-  --badge-outline: rgba(10, 77, 146, 0.06);
-  --opaque-button-border-intensity: 9;
-  --elevate-1: rgba(10, 77, 146, 0.04);
-  --elevate-2: rgba(10, 77, 146, 0.08);
+  --button-outline: rgba(10, 77, 146, 0.1);
+  --badge-outline:  rgba(10, 77, 146, 0.06);
+  --opaque-button-border-intensity: 8;
+  --elevate-1: rgba(10, 77, 146, 0.03);
+  --elevate-2: rgba(10, 77, 146, 0.06);
 
-  /* Palette: #001F3F #0A4D92 #1B6F9A #4B8BBE */
-  --background:          210 50% 97%;
-  --foreground:          210 100% 12%;   /* #001F3F */
+  --background:           210 40% 98%;    /* #f8faff — barely blue-tinted white */
+  --foreground:           215 45% 16%;    /* rich dark navy */
 
-  --border:              210 35% 83%;
-  --input:               210 35% 88%;
-  --ring:                212 87% 30%;   /* #0A4D92 */
+  --border:               215 30% 88%;    /* very light blue-gray */
+  --input:                215 30% 94%;
+  --ring:                 212 80% 36%;    /* #0A4D92 */
 
-  --card:                0 0% 100%;
-  --card-foreground:     210 100% 12%;
-  --card-border:         210 35% 88%;
+  --card:                 0 0% 100%;      /* pure white */
+  --card-foreground:      215 45% 16%;
+  --card-border:          215 30% 90%;
 
-  --popover:             0 0% 100%;
-  --popover-foreground:  210 100% 12%;
-  --popover-border:      210 35% 88%;
+  --popover:              0 0% 100%;
+  --popover-foreground:   215 45% 16%;
+  --popover-border:       215 30% 90%;
 
-  --primary:             212 87% 30%;   /* #0A4D92 */
-  --primary-foreground:  0 0% 100%;
+  --primary:              212 80% 36%;    /* #0A4D92 */
+  --primary-foreground:   0 0% 100%;
 
-  --secondary:           210 40% 92%;
-  --secondary-foreground:210 100% 12%;
+  --secondary:            212 55% 94%;    /* very light blue */
+  --secondary-foreground: 212 80% 30%;
 
-  --muted:               210 35% 93%;
-  --muted-foreground:    210 20% 48%;
+  --muted:                215 30% 94%;
+  --muted-foreground:     215 20% 52%;
 
-  --accent:              202 70% 36%;   /* #1B6F9A */
-  --accent-foreground:   0 0% 100%;
+  --accent:               202 68% 36%;    /* #1B6F9A */
+  --accent-foreground:    0 0% 100%;
 
-  --destructive:         0 84% 58%;
+  --destructive:          0 82% 56%;
   --destructive-foreground: 0 0% 100%;
 
-  --app-font-sans: 'Inter', sans-serif;
+  --app-font-sans:  'Inter', sans-serif;
   --app-font-serif: Georgia, serif;
-  --app-font-mono: Menlo, monospace;
-  --radius: 0.75rem;
+  --app-font-mono:  Menlo, monospace;
+  --radius: 0.875rem;
 
   --primary-border:    hsl(var(--primary));
   --secondary-border:  hsl(var(--secondary));
@@ -104,39 +103,39 @@
 /* ── Dark mode (.dark on <html>) ────────────────────────────────────────────── */
 .dark {
   --button-outline: rgba(75, 139, 190, 0.15);
-  --badge-outline: rgba(75, 139, 190, 0.08);
+  --badge-outline:  rgba(75, 139, 190, 0.08);
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(75, 139, 190, 0.04);
   --elevate-2: rgba(75, 139, 190, 0.09);
 
-  --background:          210 100% 12%;  /* #001F3F */
-  --foreground:          0 0% 98%;
+  --background:           212 68% 9%;     /* #010e1f */
+  --foreground:           0 0% 97%;
 
-  --border:              212 55% 22%;
-  --input:               212 55% 20%;
-  --ring:                210 45% 52%;   /* #4B8BBE */
+  --border:               212 45% 20%;
+  --input:                212 45% 18%;
+  --ring:                 210 45% 52%;
 
-  --card:                212 80% 16%;
-  --card-foreground:     0 0% 98%;
-  --card-border:         212 55% 22%;
+  --card:                 212 65% 13%;
+  --card-foreground:      0 0% 97%;
+  --card-border:          212 45% 20%;
 
-  --popover:             212 80% 16%;
-  --popover-foreground:  0 0% 98%;
-  --popover-border:      212 55% 22%;
+  --popover:              212 65% 13%;
+  --popover-foreground:   0 0% 97%;
+  --popover-border:       212 45% 20%;
 
-  --primary:             212 87% 45%;   /* brighter #0A4D92 variant for dark bg */
-  --primary-foreground:  0 0% 100%;
+  --primary:              212 70% 48%;
+  --primary-foreground:   0 0% 100%;
 
-  --secondary:           212 55% 20%;
-  --secondary-foreground:0 0% 98%;
+  --secondary:            212 45% 18%;
+  --secondary-foreground: 0 0% 97%;
 
-  --muted:               212 55% 18%;
-  --muted-foreground:    210 35% 60%;   /* #4B8BBE-ish */
+  --muted:                212 45% 16%;
+  --muted-foreground:     210 30% 58%;
 
-  --accent:              202 70% 36%;   /* #1B6F9A */
-  --accent-foreground:   0 0% 100%;
+  --accent:               202 68% 36%;
+  --accent-foreground:    0 0% 100%;
 
-  --destructive:         0 62.8% 30.6%;
+  --destructive:          0 60% 30%;
   --destructive-foreground: 0 0% 98%;
 
   --primary-border:    hsl(var(--primary));
@@ -147,17 +146,32 @@
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
+  * { @apply border-border; }
+  body { @apply font-sans antialiased bg-background text-foreground; }
 
-  body {
-    @apply font-sans antialiased bg-background text-foreground;
-  }
+  /* Clean scrollbars */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground) / 0.4); }
 }
 
 /* PROJECT FORGE brand font */
 .forge-title {
   font-family: 'Orbitron', 'Inter', sans-serif;
   letter-spacing: 0.12em;
+}
+
+/* Blue gradient used on user bubbles + send button */
+.gradient-blue {
+  background: linear-gradient(135deg, #0A4D92 0%, #1B6F9A 50%, #4B8BBE 100%);
+}
+
+/* Sidebar gradient background (light) */
+.sidebar-bg {
+  background: linear-gradient(180deg, #ffffff 0%, #f0f6ff 100%);
+}
+
+.dark .sidebar-bg {
+  background: linear-gradient(180deg, #0a1628 0%, #010e1f 100%);
 }

@@ -215,6 +215,9 @@ def _discovery_careers(user_msg: str) -> list[dict]:
     return result
 
 
+from career_profiles_data import get_profile as _shared_get_profile
+
+# Legacy compact DB kept only for exact-key lookups on very short names
 _CAREER_PROFILE_DB: dict[str, dict] = {
     "mechanical engineer": {
         "career": "Mechanical Engineer",
@@ -339,22 +342,30 @@ _CAREER_PROFILE_DB: dict[str, dict] = {
 
 
 def _generate_career_profile(career_name: str) -> dict:
-    """Return a profile dict for a named career using fuzzy keyword matching."""
+    """
+    Return a profile dict for a named career.
+    Checks the shared 130+ career library first, then the legacy DB, then generic fallback.
+    """
     career_lower = career_name.lower().strip()
 
-    # Exact key match
+    # 1. Shared library — 130+ careers with superior fuzzy matching
+    shared = _shared_get_profile(career_name)
+    if shared:
+        return shared
+
+    # 2. Legacy exact-key match
     if career_lower in _CAREER_PROFILE_DB:
         return _CAREER_PROFILE_DB[career_lower]
 
-    # Keyword substring match
+    # 3. Legacy keyword substring match
     for key, profile in _CAREER_PROFILE_DB.items():
         key_words = key.split()
         if any(w in career_lower for w in key_words if len(w) > 3):
             result = dict(profile)
-            result["career"] = career_name.title()  # use the user's spelling
+            result["career"] = career_name.title()
             return result
 
-    # Generic fallback
+    # 4. Generic last-resort fallback
     return {
         "career": career_name.title(),
         "description": f"{career_name.title()} professionals combine domain expertise with strong communication, analytical thinking, and continuous learning.",

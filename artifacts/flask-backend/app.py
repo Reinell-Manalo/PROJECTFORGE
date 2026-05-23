@@ -526,21 +526,30 @@ def chat():
         # Try to extract via intent pattern first, then direct name matching
         detected = extract_desired_career(user_message)
         if not detected:
-            # Scored name match — ALL significant words in the user's input must
-            # appear in the matched career (prevents "engineer" alone matching
-            # "Mechanical Engineer" → "Aerospace Engineer").
-            msg_lower = user_message.lower()
-            user_sig_words = [w for w in msg_lower.split() if len(w) > 3]
-            required = max(1, len(user_sig_words))  # need to match every sig word
-            best, best_score = None, 0
-            for career in get_all_careers():
-                career_lower = career.lower()
-                score = sum(1 for w in user_sig_words if w in career_lower)
-                if score > best_score:
-                    best_score, best = score, career
-            # Only accept if we matched ALL significant words the user typed
-            if best_score >= required:
-                detected = best
+            msg_lower = user_message.lower().strip()
+            all_careers = get_all_careers()
+
+            # 1. Exact case-insensitive match wins immediately
+            for career in all_careers:
+                if career.lower() == msg_lower:
+                    detected = career
+                    break
+
+            if not detected:
+                # 2. Word-overlap scoring — include short words (≥2 chars) so
+                #    abbreviations like "nlp", "ux", "ar" are captured.
+                #    Require ALL input words to appear in the matched career.
+                user_sig_words = [w for w in msg_lower.split() if len(w) >= 2]
+                required = max(1, len(user_sig_words))
+                best, best_score = None, 0
+                for career in all_careers:
+                    career_lower = career.lower()
+                    score = sum(1 for w in user_sig_words if w in career_lower)
+                    if score > best_score:
+                        best_score, best = score, career
+                # Accept only if every sig word matched
+                if best_score >= required:
+                    detected = best
         if detected:
             traits = format_career_traits(detected)
             response = f"{traits}\n\nNow let's discover how well your profile matches this and other careers! {SKILLS_PROMPT}"

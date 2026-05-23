@@ -254,7 +254,10 @@ CAREER_PROFILE_SYSTEM = (
     "Return ONLY the JSON object, no extra text, no markdown."
 )
 
-# Curated fallback profiles for careers commonly asked about
+# Import shared career library (130+ careers across all industries)
+from career_profiles_data import get_profile as _shared_get_profile
+
+# Legacy alias — kept for any external callers; new code uses _shared_get_profile
 _KNOWN_CAREER_PROFILES: list[dict] = [
     {
         "keywords": ["mechanical", "mechanic"],
@@ -444,21 +447,28 @@ _KNOWN_CAREER_PROFILES: list[dict] = [
 
 
 def _career_profile_fallback(career_name: str) -> dict | None:
-    """Rule-based lookup for a named career — fuzzy word-overlap matching."""
+    """
+    Rule-based lookup for a named career.
+    First checks the shared 130+ career library (career_profiles_data),
+    then falls back to the legacy inline list for any edge cases.
+    """
+    # Try the shared library first (130+ careers, superior fuzzy matching)
+    result = _shared_get_profile(career_name)
+    if result:
+        return result
+
+    # Legacy fallback against the inline list
     name_lower = career_name.lower()
     name_words = set(name_lower.split())
-
-    best, best_score = None, 0
+    best, best_score = None, 0.0
     for entry in _KNOWN_CAREER_PROFILES:
-        score = sum(1 for kw in entry["keywords"] if kw in name_lower)
-        # Also try word-level overlap
+        score = sum(1.0 for kw in entry["keywords"] if kw in name_lower)
         for kw in entry["keywords"]:
             for w in kw.split():
                 if w in name_words and len(w) > 3:
                     score += 0.5
         if score > best_score:
             best_score, best = score, entry
-
     if best_score > 0 and best:
         return {
             "career":             best["career"],

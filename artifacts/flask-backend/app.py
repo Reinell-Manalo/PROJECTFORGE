@@ -6,9 +6,12 @@ from ml_engine import (
     load_model, predict_careers as tfidf_predict,
     get_career_context, get_all_careers,
     expand_keywords, get_keyword_relations,
+    append_profiles,
 )
 import ollama_engine as llm
 import gpt2_engine as gpt2
+import career_discovery_engine as discovery
+import threading
 
 app = Flask(__name__)
 CORS(app)
@@ -651,13 +654,36 @@ def chat():
         llm.add_to_history(session_id, "assistant", ack)
 
         # Run ML prediction and store for follow-up questions
+        skills_arg    = collected.get("skills", [])
+        interests_arg = collected.get("interests", [])
+        hobbies_arg   = collected.get("hobbies", [])
+
         predictions = predict_careers(
-            skills=collected.get("skills", []),
-            interests=collected.get("interests", []),
-            hobbies=collected.get("hobbies", []),
+            skills=skills_arg,
+            interests=interests_arg,
+            hobbies=hobbies_arg,
             top_n=5,
         )
         llm.store_predictions(session_id, predictions)
+
+        # AI career discovery — runs synchronously so we can return results immediately
+        discovered = []
+        try:
+            discovered = discovery.discover_careers(skills_arg, interests_arg, hobbies_arg)
+        except Exception as exc:
+            print(f"[Discovery] Failed: {exc}")
+
+        # Persist new profiles to CSV + hot-reload ML in background thread
+        if discovered:
+            def _bg_append(careers):
+                try:
+                    n = append_profiles(careers)
+                    print(f"[Discovery] Appended {n} profiles to dataset.")
+                except Exception as e:
+                    print(f"[Discovery] Append error: {e}")
+
+            t = threading.Thread(target=_bg_append, args=(discovered,), daemon=True)
+            t.start()
 
         # Generate results response
         result_response = (llm.respond_with_results(session_id, predictions, collected) if use_llm else None) \
@@ -667,7 +693,13 @@ def chat():
         # Send both messages joined
         full_response = f"{ack}\n\n{result_response}"
 
-        return jsonify({"response": full_response, "state": "done", "collected": collected, "predictions": predictions})
+        return jsonify({
+            "response":          full_response,
+            "state":             "done",
+            "collected":         collected,
+            "predictions":       predictions,
+            "discovered_careers": discovered,
+        })
 
     # ── DONE (follow-up questions) ────────────────────────────────────────────
     if state == "done":

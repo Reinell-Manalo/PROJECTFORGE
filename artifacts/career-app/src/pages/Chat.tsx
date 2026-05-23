@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Send, RefreshCw, Bot, User, Sparkles, Trophy,
   Plus, MessageSquare, Menu, X, Trash2, Sun, Moon,
+  Zap, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { CareerMatch, ChatMessageInputState, CollectedProfile } from "@workspace/api-client-react";
 import {
@@ -20,6 +21,14 @@ import {
 type EnrichedCareerMatch = CareerMatch & {
   common_skills?: string[];
   common_interests?: string[];
+};
+
+type DiscoveredCareer = {
+  career: string;
+  description: string;
+  required_skills: string[];
+  required_interests: string[];
+  required_hobbies: string[];
 };
 
 const EMPTY_COLLECTED: CollectedProfile = { skills: [], interests: [], hobbies: [] };
@@ -219,6 +228,8 @@ export default function Chat() {
   const [chatState, setChatState] = useState<ChatMessageInputState>("greeting");
   const [collected, setCollected] = useState<CollectedProfile>(EMPTY_COLLECTED);
   const [predictions, setPredictions] = useState<EnrichedCareerMatch[] | null>(null);
+  const [discoveredCareers, setDiscoveredCareers] = useState<DiscoveredCareer[]>([]);
+  const [discoveredOpen, setDiscoveredOpen] = useState(true);
   const [hasStarted, setHasStarted] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
@@ -291,6 +302,9 @@ export default function Chat() {
           setChatState(data.state as ChatMessageInputState);
           setCollected(data.collected);
           if (data.predictions) setPredictions(data.predictions as EnrichedCareerMatch[]);
+          if ((data as any).discovered_careers?.length) {
+            setDiscoveredCareers((data as any).discovered_careers as DiscoveredCareer[]);
+          }
         },
       }
     );
@@ -307,6 +321,7 @@ export default function Chat() {
     setChatState("greeting");
     setCollected(EMPTY_COLLECTED);
     setPredictions(null);
+    setDiscoveredCareers([]);
     setHasStarted(false);
     setIsReadOnly(false);
     setSidebarOpen(false);
@@ -636,6 +651,102 @@ export default function Chat() {
                       );
                     })}
                   </div>
+
+                  {/* ── AI Discoveries section ── */}
+                  <AnimatePresence>
+                    {discoveredCareers.length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.5, duration: 0.4 }}
+                        className="mt-5"
+                      >
+                        {/* Section header */}
+                        <button
+                          onClick={() => setDiscoveredOpen((v) => !v)}
+                          className="w-full flex items-center justify-between pb-3 border-b border-border/20 group"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-lg flex items-center justify-center bg-gradient-to-br from-violet-500 to-teal-500 shadow-sm">
+                              <Zap className="w-3 h-3 text-white" />
+                            </div>
+                            <div className="text-left">
+                              <h2 className="text-sm font-bold tracking-tight text-foreground">AI Discoveries</h2>
+                              <p className="text-[10px] text-muted-foreground/60 forge-title tracking-wider">
+                                NOVEL · EMERGING · NICHE
+                              </p>
+                            </div>
+                          </div>
+                          <span className="text-muted-foreground/50 group-hover:text-muted-foreground transition-colors">
+                            {discoveredOpen
+                              ? <ChevronUp className="w-4 h-4" />
+                              : <ChevronDown className="w-4 h-4" />
+                            }
+                          </span>
+                        </button>
+
+                        <AnimatePresence>
+                          {discoveredOpen && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.28, ease: "easeInOut" }}
+                              className="overflow-hidden"
+                            >
+                              <div className="space-y-3 pt-3">
+                                {discoveredCareers.map((dc, idx) => (
+                                  <motion.div
+                                    key={dc.career}
+                                    initial={{ opacity: 0, y: 12 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: idx * 0.1 + 0.1, duration: 0.3 }}
+                                    className="relative rounded-2xl border border-violet-200/50 dark:border-violet-800/30 bg-gradient-to-br from-white to-violet-50/40 dark:from-card dark:to-violet-900/10 p-4"
+                                  >
+                                    {/* AI Discovery badge */}
+                                    <div className="absolute -top-2.5 right-3">
+                                      <span className="text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 bg-gradient-to-r from-violet-500 to-teal-500">
+                                        <Zap className="w-2.5 h-2.5" /> AI Discovery
+                                      </span>
+                                    </div>
+
+                                    <h3 className="text-sm font-semibold text-foreground leading-snug mb-1.5 pr-2">
+                                      {dc.career}
+                                    </h3>
+
+                                    {dc.description && (
+                                      <p className="text-[11.5px] text-muted-foreground leading-relaxed mb-3">
+                                        {dc.description}
+                                      </p>
+                                    )}
+
+                                    {dc.required_skills?.length > 0 && (
+                                      <div className="flex flex-wrap gap-1 mb-2">
+                                        {dc.required_skills.slice(0, 4).map((sk) => (
+                                          <span
+                                            key={sk}
+                                            className="text-[10px] px-2 py-0.5 rounded-full bg-violet-100/80 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 font-medium border border-violet-200/50 dark:border-violet-700/30"
+                                          >
+                                            {sk}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    <p className="text-[10px] text-teal-600/70 dark:text-teal-400/60 font-medium flex items-center gap-1 mt-1">
+                                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-500/60" />
+                                      Added to dataset
+                                    </p>
+                                  </motion.div>
+                                ))}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
                 </div>
               </motion.div>
             )}

@@ -84,8 +84,144 @@ def _oxford(items: list[str]) -> str:
     return ", ".join(items[:-1]) + f", and {items[-1]}"
 
 
+def _discovery_careers(user_msg: str) -> list[dict]:
+    """
+    Rule-based career discovery for the mock server.
+    Looks for keyword signals in the user message and returns 3 career dicts.
+    """
+    msg = user_msg.lower()
+
+    pool = [
+        {
+            "signals": ["python", "machine learning", "ml", "data", "ai", "analytics", "statistics"],
+            "career": "AI Ethics Consultant",
+            "description": "Your data and ML background positions you to evaluate the fairness, transparency, and societal impact of AI systems.",
+            "required_skills": ["Machine Learning", "Policy Analysis", "Technical Writing", "Stakeholder Communication"],
+            "required_interests": ["Artificial Intelligence", "Ethics", "Social Impact"],
+            "required_hobbies": ["Reading Non-Fiction", "Volunteering"],
+        },
+        {
+            "signals": ["python", "cloud", "devops", "automation", "infrastructure"],
+            "career": "MLOps Engineer",
+            "description": "Combining your coding and analytical skills, you'd excel at operationalising ML models into production pipelines.",
+            "required_skills": ["Python", "Cloud Computing (AWS/GCP)", "Docker/Kubernetes", "Machine Learning", "Automation"],
+            "required_interests": ["Artificial Intelligence", "Cloud Computing", "DevOps"],
+            "required_hobbies": ["Open Source Contributing", "Strategy Video Games"],
+        },
+        {
+            "signals": ["blockchain", "crypto", "web3", "defi", "finance", "trading"],
+            "career": "DeFi Protocol Architect",
+            "description": "Your finance and coding skills align with designing decentralised finance smart-contract ecosystems.",
+            "required_skills": ["Blockchain", "Solidity", "Python", "Financial Modeling", "Cryptography"],
+            "required_interests": ["Fintech", "Blockchain", "Entrepreneurship"],
+            "required_hobbies": ["Cryptocurrency Trading", "Gaming"],
+        },
+        {
+            "signals": ["design", "ux", "ui", "figma", "vr", "ar", "3d", "visual", "creative"],
+            "career": "Immersive Experience Designer",
+            "description": "Your design sensibility and creative drive suit crafting AR/VR environments that blend physical and digital worlds.",
+            "required_skills": ["UI/UX Design", "3D Modeling", "Figma", "Unity/Unreal", "Human-Computer Interaction"],
+            "required_interests": ["Virtual Reality", "Digital Art", "Human-Computer Interaction"],
+            "required_hobbies": ["Gaming", "Digital Art", "Photography"],
+        },
+        {
+            "signals": ["writing", "content", "copy", "blog", "seo", "marketing"],
+            "career": "AI Content Strategist",
+            "description": "Your writing talent combined with AI tools positions you to lead content strategy that scales with generative AI.",
+            "required_skills": ["Copywriting", "SEO Optimization", "AI Prompt Engineering", "Brand Strategy", "Analytics"],
+            "required_interests": ["Content Marketing", "Artificial Intelligence", "Brand Strategy"],
+            "required_hobbies": ["Creative Writing/Blogging", "Podcast Hosting"],
+        },
+        {
+            "signals": ["biology", "health", "medicine", "genetics", "science", "bioinformatics", "lab"],
+            "career": "Precision Medicine Specialist",
+            "description": "Your life science background aligns with tailoring medical treatments to individual genetic profiles.",
+            "required_skills": ["Bioinformatics", "Genetics", "Statistical Modeling", "Laboratory Techniques"],
+            "required_interests": ["Neuroscience", "Genetics", "Healthcare Innovation"],
+            "required_hobbies": ["Scientific Reading", "Volunteering"],
+        },
+        {
+            "signals": ["psychology", "mental health", "empathy", "counselling", "wellbeing", "therapy"],
+            "career": "Digital Mental Health Architect",
+            "description": "Your empathy and wellbeing focus suit designing and deploying mental health tech platforms.",
+            "required_skills": ["Mental Health", "UX Research", "Data Interpretation", "Coaching"],
+            "required_interests": ["Mental Health", "Healthcare Innovation", "Community Building"],
+            "required_hobbies": ["Yoga", "Reading Non-Fiction"],
+        },
+        {
+            "signals": ["marketing", "brand", "strategy", "growth", "entrepreneur", "startup"],
+            "career": "Growth Hacking Strategist",
+            "description": "Your marketing instincts and strategic thinking are what early-stage companies need for rapid, data-driven growth.",
+            "required_skills": ["Market Research", "SEO Optimization", "Consumer Behavior", "A/B Testing", "Brand Strategy"],
+            "required_interests": ["Entrepreneurship", "Consumer Behavior", "Digital Marketing"],
+            "required_hobbies": ["Reading Non-Fiction", "Networking Events"],
+        },
+        {
+            "signals": ["environment", "sustainability", "renewable", "ecology", "climate", "green"],
+            "career": "Climate Tech Entrepreneur",
+            "description": "Your passion for sustainability and entrepreneurial thinking positions you to lead climate-tech ventures.",
+            "required_skills": ["Renewable Energy", "Sustainability Metrics", "Market Research", "Project Management"],
+            "required_interests": ["Renewable Energy", "Entrepreneurship", "Climate Change Mitigation"],
+            "required_hobbies": ["Gardening/Hydroponics", "Hiking"],
+        },
+        {
+            "signals": ["security", "cybersecurity", "hacking", "network", "privacy", "pentest"],
+            "career": "Zero-Trust Security Architect",
+            "description": "Your security mindset and technical depth suit designing enterprise-wide zero-trust network architectures.",
+            "required_skills": ["Cybersecurity", "Network Architecture", "Identity Management", "Cloud Computing (AWS/GCP)"],
+            "required_interests": ["Cybersecurity", "Cloud Computing", "Data Privacy"],
+            "required_hobbies": ["CTF Competitions", "Strategy Video Games"],
+        },
+        # generic fallbacks
+        {
+            "signals": [],
+            "career": "Digital Transformation Consultant",
+            "description": "Your diverse skill set positions you to guide organisations through technology-driven change initiatives.",
+            "required_skills": ["Strategic Planning", "Project Management", "Stakeholder Communication", "Agile/Scrum"],
+            "required_interests": ["Business Strategy", "Technology", "Entrepreneurship"],
+            "required_hobbies": ["Reading Non-Fiction", "Traveling"],
+        },
+        {
+            "signals": [],
+            "career": "Human-Centred AI Researcher",
+            "description": "Your curiosity and people-focus are ideally suited for researching how humans and AI systems interact.",
+            "required_skills": ["Machine Learning", "UX Research", "Statistical Modeling", "Technical Writing"],
+            "required_interests": ["Artificial Intelligence", "Human-Computer Interaction", "Social Impact"],
+            "required_hobbies": ["Reading Non-Fiction", "Gaming"],
+        },
+        {
+            "signals": [],
+            "career": "Product Innovation Lead",
+            "description": "Your blend of skills and curiosity makes you a natural fit for bringing novel products from idea to market.",
+            "required_skills": ["Product Strategy", "Market Research", "Cross-Functional Collaboration", "Agile/Scrum"],
+            "required_interests": ["Entrepreneurship", "Technology", "Consumer Behavior"],
+            "required_hobbies": ["Traveling", "Strategy Video Games"],
+        },
+    ]
+
+    def _score(entry):
+        return sum(1 for sig in entry["signals"] if sig in msg)
+
+    scored = sorted(pool, key=_score, reverse=True)
+    seen = set()
+    result = []
+    for entry in scored:
+        name = entry["career"]
+        if name not in seen:
+            seen.add(name)
+            result.append({k: v for k, v in entry.items() if k != "signals"})
+        if len(result) >= 3:
+            break
+    return result
+
+
 def _generate(system: str, user_msg: str) -> str:
     s = system.lower()
+
+    # ── Career Discovery ──────────────────────────────────────────────────────
+    if "career_discovery" in s or "novel career" in s or "novel, emerging" in s:
+        careers = _discovery_careers(user_msg)
+        return json.dumps(careers)
 
     # ── Greeting ──────────────────────────────────────────────────────────────
     if "very start of the conversation" in s or "greet the user" in s:

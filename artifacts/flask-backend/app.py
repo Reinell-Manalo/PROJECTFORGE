@@ -11,6 +11,7 @@ from ml_engine import (
 import ollama_engine as llm
 import gpt2_engine as gpt2
 import career_discovery_engine as discovery
+from career_discovery_engine import generate_career_profile
 import threading
 
 app = Flask(__name__)
@@ -525,26 +526,89 @@ def chat():
         # Try to extract via intent pattern first, then direct name matching
         detected = extract_desired_career(user_message)
         if not detected:
-            # Scored name match — most overlapping words wins (avoids first-match bias)
+            # Scored name match — ALL significant words in the user's input must
+            # appear in the matched career (prevents "engineer" alone matching
+            # "Mechanical Engineer" → "Aerospace Engineer").
             msg_lower = user_message.lower()
+            user_sig_words = [w for w in msg_lower.split() if len(w) > 3]
+            required = max(1, len(user_sig_words))  # need to match every sig word
             best, best_score = None, 0
             for career in get_all_careers():
-                career_words = [w.lower() for w in career.split() if len(w) > 2]
-                score = sum(1 for w in career_words if w in msg_lower)
+                career_lower = career.lower()
+                score = sum(1 for w in user_sig_words if w in career_lower)
                 if score > best_score:
                     best_score, best = score, career
-            if best_score > 0:
+            # Only accept if we matched ALL significant words the user typed
+            if best_score >= required:
                 detected = best
         if detected:
             traits = format_career_traits(detected)
             response = f"{traits}\n\nNow let's discover how well your profile matches this and other careers! {SKILLS_PROMPT}"
             llm.add_to_history(session_id, "assistant", response)
             return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
-        # Could not match — ask again
+        # Career not in dataset — use AI to generate and add it
+        raw_career = user_message.strip().title()
+        print(f"[app] Career '{raw_career}' not in dataset — calling generate_career_profile.")
+        profile = generate_career_profile(raw_career)
+        if profile:
+            career_title = profile.get("career", raw_career)
+            description  = profile.get("description", "")
+            skills_list  = profile.get("required_skills", [])
+            interests_list = profile.get("required_interests", [])
+            hobbies_list   = profile.get("required_hobbies", [])
+
+            # Append to dataset so it becomes searchable in future sessions
+            synthetic_rows = []
+            import random as _rand
+            all_sk = skills_list + ["Analytical Thinking", "Communication", "Problem Solving", "Teamwork"]
+            all_in = interests_list + ["Professional Development", "Innovation"]
+            all_ho = hobbies_list + ["Reading Non-Fiction", "Networking"]
+            for _ in range(10):
+                row_skills    = ", ".join(_rand.sample(all_sk, min(4, len(all_sk))))
+                row_interests = ", ".join(_rand.sample(all_in, min(3, len(all_in))))
+                row_hobbies   = ", ".join(_rand.sample(all_ho, min(2, len(all_ho))))
+                synthetic_rows.append({
+                    "skills":    row_skills,
+                    "interests": row_interests,
+                    "hobbies":   row_hobbies,
+                    "careers":   career_title,
+                })
+
+            def _append_bg():
+                try:
+                    append_profiles(synthetic_rows)
+                    print(f"[app] Appended 10 profiles for '{career_title}' to dataset.")
+                except Exception as exc:
+                    print(f"[app] append_profiles error: {exc}")
+
+            t = threading.Thread(target=_append_bg, daemon=True)
+            t.start()
+            t.join(timeout=8)
+
+            # Build a rich response showing the AI-found career details
+            lines = [
+                f"Great news! **{career_title}** isn't in our dataset yet, but I've looked it up and I'm adding it now.\n",
+                f"_{description}_\n",
+            ]
+            if skills_list:
+                lines.append(f"**Key Skills:** {', '.join(skills_list)}")
+            if interests_list:
+                lines.append(f"**Typical Interests:** {', '.join(interests_list)}")
+            if hobbies_list:
+                lines.append(f"**Common Hobbies:** {', '.join(hobbies_list)}")
+            lines.append(
+                f"\n**{career_title}** has been added to the dataset — it'll appear in future career matches! "
+                f"Now let's build your profile to see how well you align. {SKILLS_PROMPT}"
+            )
+            response = "\n".join(lines)
+            llm.add_to_history(session_id, "assistant", response)
+            return jsonify({"response": response, "state": "skills", "collected": collected, "predictions": None})
+
+        # Absolute last resort — shouldn't normally reach here
         response = (
-            "I couldn't find that career in our database. Here are the ones I know about:\n\n"
-            + ", ".join(get_all_careers())
-            + "\n\nWhich one would you like to explore?"
+            "I couldn't find enough information about that career. Could you double-check the name, "
+            "or pick from a career I know? Here are some examples: "
+            + ", ".join(list(get_all_careers())[:10]) + ", and more."
         )
         llm.add_to_history(session_id, "assistant", response)
         return jsonify({"response": response, "state": "career_name", "collected": collected, "predictions": None})

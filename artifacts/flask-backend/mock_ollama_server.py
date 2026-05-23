@@ -215,8 +215,165 @@ def _discovery_careers(user_msg: str) -> list[dict]:
     return result
 
 
+_CAREER_PROFILE_DB: dict[str, dict] = {
+    "mechanical engineer": {
+        "career": "Mechanical Engineer",
+        "description": "Mechanical Engineers design, analyse, and manufacture mechanical systems — from engines and robotics to HVAC and consumer products.",
+        "required_skills": ["CAD/SolidWorks", "Thermodynamics", "Fluid Mechanics", "Materials Science", "Manufacturing Processes", "FEA Simulation"],
+        "required_interests": ["Engineering Design", "Robotics", "Renewable Energy", "Manufacturing"],
+        "required_hobbies": ["3D Printing", "Building/Tinkering", "Rock Climbing"],
+    },
+    "civil engineer": {
+        "career": "Civil Engineer",
+        "description": "Civil Engineers plan, design, and oversee construction of infrastructure — roads, bridges, dams, and buildings.",
+        "required_skills": ["Structural Analysis", "AutoCAD", "Project Management", "Materials Testing", "Geotechnical Engineering", "Cost Estimation"],
+        "required_interests": ["Urban Planning", "Sustainable Infrastructure", "Environmental Science"],
+        "required_hobbies": ["Hiking", "Photography", "Travelling"],
+    },
+    "electrical engineer": {
+        "career": "Electrical Engineer",
+        "description": "Electrical Engineers design and develop electrical systems, from power grids to embedded electronics and control systems.",
+        "required_skills": ["Circuit Design", "Embedded Systems", "MATLAB/Simulink", "Power Systems", "Signal Processing", "PCB Design"],
+        "required_interests": ["Electronics", "Renewable Energy", "Automation", "IoT"],
+        "required_hobbies": ["Electronics Tinkering", "Amateur Radio", "Gaming"],
+    },
+    "chemical engineer": {
+        "career": "Chemical Engineer",
+        "description": "Chemical Engineers develop processes to convert raw materials into useful products across pharmaceuticals, energy, and materials.",
+        "required_skills": ["Process Design", "Thermodynamics", "Chemical Reaction Engineering", "HYSYS/Aspen", "Lab Techniques", "Safety Analysis"],
+        "required_interests": ["Chemistry", "Sustainable Energy", "Pharmaceutical Research"],
+        "required_hobbies": ["Cooking", "Hiking", "Reading Non-Fiction"],
+    },
+    "nurse": {
+        "career": "Registered Nurse",
+        "description": "Registered Nurses provide direct patient care, administer medications, and collaborate with medical teams to improve patient outcomes.",
+        "required_skills": ["Patient Care", "Clinical Assessment", "Medical Documentation", "Medication Administration", "Empathy", "Critical Thinking"],
+        "required_interests": ["Healthcare", "Mental Health", "Community Wellbeing"],
+        "required_hobbies": ["Volunteering", "Yoga", "Reading"],
+    },
+    "doctor": {
+        "career": "Physician",
+        "description": "Physicians diagnose and treat illnesses, interpret diagnostic tests, and build long-term patient relationships across a medical specialty.",
+        "required_skills": ["Clinical Diagnosis", "Medical Research", "Patient Communication", "Anatomy & Physiology", "Evidence-Based Medicine"],
+        "required_interests": ["Medical Science", "Neuroscience", "Public Health"],
+        "required_hobbies": ["Reading Non-Fiction", "Running", "Volunteering"],
+    },
+    "teacher": {
+        "career": "Educator / Teacher",
+        "description": "Educators design and deliver learning experiences that inspire students, develop critical thinking, and meet curriculum goals.",
+        "required_skills": ["Curriculum Design", "Classroom Management", "Public Speaking", "Assessment Design", "Empathy", "Mentoring"],
+        "required_interests": ["Education Reform", "Child Development", "Technology in Education"],
+        "required_hobbies": ["Reading", "Creative Writing", "Volunteering"],
+    },
+    "lawyer": {
+        "career": "Lawyer",
+        "description": "Lawyers advise clients on legal matters, draft documents, and advocate in negotiations or court to protect their clients' interests.",
+        "required_skills": ["Legal Research", "Negotiation", "Argumentation", "Contract Drafting", "Case Analysis", "Public Speaking"],
+        "required_interests": ["Law & Justice", "Policy", "Ethics", "Business"],
+        "required_hobbies": ["Debate", "Reading Non-Fiction", "Chess"],
+    },
+    "accountant": {
+        "career": "Accountant",
+        "description": "Accountants prepare financial records, ensure compliance, and provide strategic financial advice to individuals and organisations.",
+        "required_skills": ["Financial Reporting", "Tax Compliance", "Auditing", "Excel/Spreadsheets", "Attention to Detail", "Regulatory Knowledge"],
+        "required_interests": ["Finance", "Business Strategy", "Economics"],
+        "required_hobbies": ["Chess", "Reading Non-Fiction", "Fantasy Sports Analytics"],
+    },
+    "architect": {
+        "career": "Architect",
+        "description": "Architects design buildings and spaces that are functional, safe, and aesthetically compelling — balancing creativity with engineering constraints.",
+        "required_skills": ["Architectural Design", "AutoCAD/Revit", "Structural Knowledge", "3D Modelling", "Client Communication", "Urban Planning"],
+        "required_interests": ["Architecture & Design", "Sustainability", "Urban Planning"],
+        "required_hobbies": ["Sketching/Drawing", "Photography", "Travelling"],
+    },
+    "pilot": {
+        "career": "Pilot",
+        "description": "Pilots operate aircraft safely, navigate complex airspace, and make real-time decisions to protect passengers and crew.",
+        "required_skills": ["Navigation", "Instrument Reading", "Emergency Procedures", "Communication", "Meteorology", "Technical Knowledge"],
+        "required_interests": ["Aviation", "Engineering", "Geography"],
+        "required_hobbies": ["Flight Simulation", "Hiking", "Travel"],
+    },
+    "chef": {
+        "career": "Chef",
+        "description": "Chefs create menus, lead kitchen teams, and craft culinary experiences that balance flavour, presentation, and food safety.",
+        "required_skills": ["Culinary Techniques", "Menu Planning", "Food Safety", "Kitchen Management", "Creativity", "Cost Control"],
+        "required_interests": ["Gastronomy", "Cultural Cuisine", "Food Science"],
+        "required_hobbies": ["Cooking", "Travelling", "Food Photography"],
+    },
+    "journalist": {
+        "career": "Journalist",
+        "description": "Journalists research, write, and publish stories that inform the public, holding institutions accountable and amplifying underreported voices.",
+        "required_skills": ["Investigative Research", "Writing", "Interviewing", "Fact-Checking", "Digital Publishing", "SEO"],
+        "required_interests": ["Current Events", "Politics", "Social Justice", "Media"],
+        "required_hobbies": ["Creative Writing/Blogging", "Podcast Hosting", "Traveling"],
+    },
+    "psychologist": {
+        "career": "Psychologist",
+        "description": "Psychologists study human behaviour and mental processes, providing assessment, therapy, and research to support mental health.",
+        "required_skills": ["Psychological Assessment", "Cognitive Behavioural Therapy", "Active Listening", "Research Methods", "Empathy", "Report Writing"],
+        "required_interests": ["Mental Health", "Neuroscience", "Social Justice", "Research"],
+        "required_hobbies": ["Reading Non-Fiction", "Yoga", "Volunteering"],
+    },
+    "pharmacist": {
+        "career": "Pharmacist",
+        "description": "Pharmacists dispense medications, counsel patients on safe drug use, and collaborate with clinicians to optimise therapeutic outcomes.",
+        "required_skills": ["Pharmacology", "Drug Interactions", "Patient Counselling", "Regulatory Compliance", "Attention to Detail"],
+        "required_interests": ["Pharmaceutical Science", "Healthcare", "Chemistry"],
+        "required_hobbies": ["Reading", "Hiking", "Community Volunteering"],
+    },
+    "veterinarian": {
+        "career": "Veterinarian",
+        "description": "Veterinarians diagnose and treat animals, perform surgeries, and advise pet owners on preventative care and nutrition.",
+        "required_skills": ["Animal Diagnosis", "Surgical Skills", "Pharmacology", "Client Communication", "Laboratory Techniques"],
+        "required_interests": ["Animal Science", "Biology", "Conservation"],
+        "required_hobbies": ["Hiking", "Animal Care", "Volunteering"],
+    },
+    "economist": {
+        "career": "Economist",
+        "description": "Economists analyse data and trends to understand resource allocation, advising policy-makers and businesses on strategy.",
+        "required_skills": ["Econometrics", "Statistical Modelling", "Policy Analysis", "Data Visualisation", "Research", "Report Writing"],
+        "required_interests": ["Global Markets", "Policy", "Social Impact", "Finance"],
+        "required_hobbies": ["Reading Non-Fiction", "Chess", "Investing"],
+    },
+}
+
+
+def _generate_career_profile(career_name: str) -> dict:
+    """Return a profile dict for a named career using fuzzy keyword matching."""
+    career_lower = career_name.lower().strip()
+
+    # Exact key match
+    if career_lower in _CAREER_PROFILE_DB:
+        return _CAREER_PROFILE_DB[career_lower]
+
+    # Keyword substring match
+    for key, profile in _CAREER_PROFILE_DB.items():
+        key_words = key.split()
+        if any(w in career_lower for w in key_words if len(w) > 3):
+            result = dict(profile)
+            result["career"] = career_name.title()  # use the user's spelling
+            return result
+
+    # Generic fallback
+    return {
+        "career": career_name.title(),
+        "description": f"{career_name.title()} professionals combine domain expertise with strong communication, analytical thinking, and continuous learning.",
+        "required_skills": ["Analytical Thinking", "Communication", "Project Management", "Domain Expertise", "Problem Solving", "Attention to Detail"],
+        "required_interests": ["Professional Development", "Innovation", "Collaboration"],
+        "required_hobbies": ["Reading Non-Fiction", "Networking Events", "Traveling"],
+    }
+
+
 def _generate(system: str, user_msg: str) -> str:
     s = system.lower()
+
+    # ── Career Profile (single named career lookup) ───────────────────────────
+    if "career_profile" in s or "generate a career profile for" in user_msg.lower():
+        career_name = re.sub(r"(?i)generate a career profile for\s*:?\s*", "", user_msg).strip()
+        if not career_name:
+            career_name = user_msg.strip()
+        profile = _generate_career_profile(career_name)
+        return json.dumps(profile)
 
     # ── Career Discovery ──────────────────────────────────────────────────────
     if "career_discovery" in s or "novel career" in s or "novel, emerging" in s:

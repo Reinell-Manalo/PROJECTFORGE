@@ -240,6 +240,306 @@ def _rule_based_fallback(skills: list, interests: list, hobbies: list) -> list[d
     return result
 
 
+# ── Career Profile Generation (single named career) ───────────────────────────
+
+CAREER_PROFILE_SYSTEM = (
+    "career_profile: You are a career data expert. Given a specific career title, generate a structured "
+    "profile of the typical skills, interests, and hobbies of professionals in that field.\n\n"
+    "Respond ONLY with valid JSON — a single object with these exact keys:\n"
+    "- career: string (the career title, properly capitalised)\n"
+    "- description: string (one sentence describing the career and what makes someone great at it)\n"
+    "- required_skills: array of 5-7 skill strings\n"
+    "- required_interests: array of 3-5 interest strings\n"
+    "- required_hobbies: array of 2-4 hobby strings\n\n"
+    "Return ONLY the JSON object, no extra text, no markdown."
+)
+
+# Curated fallback profiles for careers commonly asked about
+_KNOWN_CAREER_PROFILES: list[dict] = [
+    {
+        "keywords": ["mechanical", "mechanic"],
+        "career": "Mechanical Engineer",
+        "description": "Mechanical Engineers design, analyse, and manufacture mechanical systems — from engines and robotics to HVAC and consumer products.",
+        "required_skills": ["CAD/SolidWorks", "Thermodynamics", "Fluid Mechanics", "Materials Science", "Manufacturing Processes", "FEA Simulation"],
+        "required_interests": ["Engineering Design", "Robotics", "Renewable Energy", "Manufacturing"],
+        "required_hobbies": ["3D Printing", "Building/Tinkering", "Rock Climbing"],
+    },
+    {
+        "keywords": ["civil", "structural", "construction"],
+        "career": "Civil Engineer",
+        "description": "Civil Engineers plan, design, and oversee construction of infrastructure — roads, bridges, dams, and buildings.",
+        "required_skills": ["Structural Analysis", "AutoCAD", "Project Management", "Materials Testing", "Geotechnical Engineering", "Cost Estimation"],
+        "required_interests": ["Urban Planning", "Sustainable Infrastructure", "Environmental Science"],
+        "required_hobbies": ["Hiking", "Photography", "Travelling"],
+    },
+    {
+        "keywords": ["electrical", "electronics", "circuit"],
+        "career": "Electrical Engineer",
+        "description": "Electrical Engineers design and develop electrical systems, from power grids to embedded electronics and control systems.",
+        "required_skills": ["Circuit Design", "Embedded Systems", "MATLAB/Simulink", "Power Systems", "Signal Processing", "PCB Design"],
+        "required_interests": ["Electronics", "Renewable Energy", "Automation", "IoT"],
+        "required_hobbies": ["Electronics Tinkering", "Amateur Radio", "Gaming"],
+    },
+    {
+        "keywords": ["chemical", "chemistry", "process"],
+        "career": "Chemical Engineer",
+        "description": "Chemical Engineers develop processes to convert raw materials into useful products, working across pharmaceuticals, energy, and materials.",
+        "required_skills": ["Process Design", "Thermodynamics", "Chemical Reaction Engineering", "HYSYS/Aspen", "Lab Techniques", "Safety Analysis"],
+        "required_interests": ["Chemistry", "Sustainable Energy", "Pharmaceutical Research"],
+        "required_hobbies": ["Cooking", "Hiking", "Reading Non-Fiction"],
+    },
+    {
+        "keywords": ["nurse", "nursing", "healthcare", "clinical"],
+        "career": "Registered Nurse",
+        "description": "Registered Nurses provide direct patient care, administer medications, and collaborate with medical teams to improve patient outcomes.",
+        "required_skills": ["Patient Care", "Clinical Assessment", "Medical Documentation", "Medication Administration", "Empathy", "Critical Thinking"],
+        "required_interests": ["Healthcare", "Mental Health", "Community Wellbeing"],
+        "required_hobbies": ["Volunteering", "Yoga", "Reading"],
+    },
+    {
+        "keywords": ["doctor", "physician", "medicine", "medical"],
+        "career": "Physician",
+        "description": "Physicians diagnose and treat illnesses, interpret diagnostic tests, and build long-term patient relationships across a medical specialty.",
+        "required_skills": ["Clinical Diagnosis", "Medical Research", "Patient Communication", "Anatomy & Physiology", "Evidence-Based Medicine"],
+        "required_interests": ["Medical Science", "Neuroscience", "Public Health"],
+        "required_hobbies": ["Reading Non-Fiction", "Running", "Volunteering"],
+    },
+    {
+        "keywords": ["teach", "teacher", "educator", "school", "professor", "lecturer"],
+        "career": "Educator / Teacher",
+        "description": "Educators design and deliver learning experiences that inspire students, develop critical thinking, and meet curriculum goals.",
+        "required_skills": ["Curriculum Design", "Classroom Management", "Public Speaking", "Assessment Design", "Empathy", "Mentoring"],
+        "required_interests": ["Education Reform", "Child Development", "Technology in Education"],
+        "required_hobbies": ["Reading", "Creative Writing", "Volunteering"],
+    },
+    {
+        "keywords": ["chef", "cook", "culinary", "kitchen", "pastry"],
+        "career": "Chef",
+        "description": "Chefs create menus, lead kitchen teams, and craft culinary experiences that balance flavour, presentation, and food safety.",
+        "required_skills": ["Culinary Techniques", "Menu Planning", "Food Safety", "Kitchen Management", "Creativity", "Cost Control"],
+        "required_interests": ["Gastronomy", "Cultural Cuisine", "Food Science"],
+        "required_hobbies": ["Cooking", "Travelling", "Food Photography"],
+    },
+    {
+        "keywords": ["lawyer", "attorney", "legal", "solicitor", "barrister"],
+        "career": "Lawyer",
+        "description": "Lawyers advise clients on legal matters, draft documents, and advocate in negotiations or court to protect their clients' interests.",
+        "required_skills": ["Legal Research", "Negotiation", "Argumentation", "Contract Drafting", "Case Analysis", "Public Speaking"],
+        "required_interests": ["Law & Justice", "Policy", "Ethics", "Business"],
+        "required_hobbies": ["Debate", "Reading Non-Fiction", "Chess"],
+    },
+    {
+        "keywords": ["accountant", "accounting", "auditor", "audit", "bookkeeping"],
+        "career": "Accountant",
+        "description": "Accountants prepare financial records, ensure compliance, and provide strategic financial advice to individuals and organisations.",
+        "required_skills": ["Financial Reporting", "Tax Compliance", "Auditing", "Excel/Spreadsheets", "Attention to Detail", "Regulatory Knowledge"],
+        "required_interests": ["Finance", "Business Strategy", "Economics"],
+        "required_hobbies": ["Chess", "Reading Non-Fiction", "Fantasy Sports Analytics"],
+    },
+    {
+        "keywords": ["architect", "architecture", "building design"],
+        "career": "Architect",
+        "description": "Architects design buildings and spaces that are functional, safe, and aesthetically compelling — balancing creativity with engineering constraints.",
+        "required_skills": ["Architectural Design", "AutoCAD/Revit", "Structural Knowledge", "3D Modelling", "Client Communication", "Urban Planning"],
+        "required_interests": ["Architecture & Design", "Sustainability", "Urban Planning"],
+        "required_hobbies": ["Sketching/Drawing", "Photography", "Travelling"],
+    },
+    {
+        "keywords": ["journalist", "reporter", "news", "media", "editor"],
+        "career": "Journalist",
+        "description": "Journalists research, write, and publish stories that inform the public, holding institutions accountable and amplifying underreported voices.",
+        "required_skills": ["Investigative Research", "Writing", "Interviewing", "Fact-Checking", "Digital Publishing", "SEO"],
+        "required_interests": ["Current Events", "Politics", "Social Justice", "Media"],
+        "required_hobbies": ["Creative Writing/Blogging", "Podcast Hosting", "Traveling"],
+    },
+    {
+        "keywords": ["psycholog", "therapist", "counsell", "mental health"],
+        "career": "Psychologist",
+        "description": "Psychologists study human behaviour and mental processes, providing assessment, therapy, and research to support mental health.",
+        "required_skills": ["Psychological Assessment", "Cognitive Behavioural Therapy", "Active Listening", "Research Methods", "Empathy", "Report Writing"],
+        "required_interests": ["Mental Health", "Neuroscience", "Social Justice", "Research"],
+        "required_hobbies": ["Reading Non-Fiction", "Yoga", "Volunteering"],
+    },
+    {
+        "keywords": ["pharmacist", "pharmacy", "drug", "pharmaceutical"],
+        "career": "Pharmacist",
+        "description": "Pharmacists dispense medications, counsel patients on safe drug use, and collaborate with clinicians to optimise therapeutic outcomes.",
+        "required_skills": ["Pharmacology", "Drug Interactions", "Patient Counselling", "Regulatory Compliance", "Attention to Detail"],
+        "required_interests": ["Pharmaceutical Science", "Healthcare", "Chemistry"],
+        "required_hobbies": ["Reading", "Hiking", "Community Volunteering"],
+    },
+    {
+        "keywords": ["social work", "welfare", "community support"],
+        "career": "Social Worker",
+        "description": "Social Workers support individuals and families through crises, connecting them with resources and advocating for systemic change.",
+        "required_skills": ["Case Management", "Active Listening", "Crisis Intervention", "Report Writing", "Empathy", "Cultural Competence"],
+        "required_interests": ["Social Justice", "Community Building", "Mental Health"],
+        "required_hobbies": ["Volunteering", "Community Organizing", "Reading"],
+    },
+    {
+        "keywords": ["pilot", "aviation", "aircraft", "airline"],
+        "career": "Pilot",
+        "description": "Pilots operate aircraft safely, navigate complex airspace, and make real-time decisions to protect passengers and crew.",
+        "required_skills": ["Navigation", "Instrument Reading", "Emergency Procedures", "Communication", "Meteorology", "Technical Knowledge"],
+        "required_interests": ["Aviation", "Engineering", "Geography"],
+        "required_hobbies": ["Flight Simulation", "Hiking", "Travel"],
+    },
+    {
+        "keywords": ["veterinar", "vet", "animal"],
+        "career": "Veterinarian",
+        "description": "Veterinarians diagnose and treat animals, perform surgeries, and advise pet owners on preventative care and nutrition.",
+        "required_skills": ["Animal Diagnosis", "Surgical Skills", "Pharmacology", "Client Communication", "Laboratory Techniques"],
+        "required_interests": ["Animal Science", "Biology", "Conservation"],
+        "required_hobbies": ["Hiking", "Animal Care", "Volunteering"],
+    },
+    {
+        "keywords": ["dentist", "dental", "orthodont"],
+        "career": "Dentist",
+        "description": "Dentists examine and treat oral health conditions, perform procedures from fillings to complex surgery, and educate patients on hygiene.",
+        "required_skills": ["Oral Examination", "Dental Procedures", "Patient Communication", "Radiology Interpretation", "Attention to Detail"],
+        "required_interests": ["Healthcare", "Medical Science", "Community Wellbeing"],
+        "required_hobbies": ["Running", "Reading", "Volunteering"],
+    },
+    {
+        "keywords": ["police", "law enforcement", "officer", "detective"],
+        "career": "Law Enforcement Officer",
+        "description": "Law enforcement officers protect communities, investigate crimes, enforce laws, and build trust through community engagement.",
+        "required_skills": ["Criminal Investigation", "Conflict Resolution", "Report Writing", "Physical Fitness", "Communication", "Legal Knowledge"],
+        "required_interests": ["Public Safety", "Law & Justice", "Community Building"],
+        "required_hobbies": ["Fitness Training", "Volunteering", "Martial Arts"],
+    },
+    {
+        "keywords": ["firefighter", "fire", "emergency", "paramedic"],
+        "career": "Firefighter / Paramedic",
+        "description": "Firefighters and paramedics respond to emergencies, providing life-saving interventions and preventing fire and hazard spread.",
+        "required_skills": ["Emergency Response", "First Aid / CPR", "Teamwork", "Physical Fitness", "Equipment Operation"],
+        "required_interests": ["Public Safety", "Community Service", "Health"],
+        "required_hobbies": ["Fitness Training", "Rock Climbing", "Volunteering"],
+    },
+    {
+        "keywords": ["biolog", "ecolog", "wildlife", "conservation"],
+        "career": "Biologist / Ecologist",
+        "description": "Biologists study living organisms and ecosystems, conducting field and lab research to advance understanding of life and conservation.",
+        "required_skills": ["Field Research", "Laboratory Techniques", "Data Analysis", "Scientific Writing", "Taxonomy", "GIS Mapping"],
+        "required_interests": ["Ecology", "Conservation", "Climate Science", "Research"],
+        "required_hobbies": ["Hiking", "Nature Photography", "Birdwatching"],
+    },
+    {
+        "keywords": ["physicist", "physics"],
+        "career": "Physicist",
+        "description": "Physicists study the fundamental laws of nature, conducting experiments and developing theoretical models across research and applied sectors.",
+        "required_skills": ["Mathematical Modelling", "Experimental Design", "Python/MATLAB", "Statistical Analysis", "Technical Writing"],
+        "required_interests": ["Fundamental Science", "Quantum Computing", "Engineering"],
+        "required_hobbies": ["Chess", "Reading Non-Fiction", "Amateur Astronomy"],
+    },
+    {
+        "keywords": ["economist", "economics"],
+        "career": "Economist",
+        "description": "Economists analyse data and trends to understand how resources are produced and distributed, advising policy and business strategy.",
+        "required_skills": ["Econometrics", "Statistical Modelling", "Policy Analysis", "Data Visualisation", "Research", "Report Writing"],
+        "required_interests": ["Global Markets", "Policy", "Social Impact", "Finance"],
+        "required_hobbies": ["Reading Non-Fiction", "Chess", "Investing"],
+    },
+]
+
+
+def _career_profile_fallback(career_name: str) -> dict | None:
+    """Rule-based lookup for a named career — fuzzy word-overlap matching."""
+    name_lower = career_name.lower()
+    name_words = set(name_lower.split())
+
+    best, best_score = None, 0
+    for entry in _KNOWN_CAREER_PROFILES:
+        score = sum(1 for kw in entry["keywords"] if kw in name_lower)
+        # Also try word-level overlap
+        for kw in entry["keywords"]:
+            for w in kw.split():
+                if w in name_words and len(w) > 3:
+                    score += 0.5
+        if score > best_score:
+            best_score, best = score, entry
+
+    if best_score > 0 and best:
+        return {
+            "career":             best["career"],
+            "description":        best["description"],
+            "required_skills":    best["required_skills"],
+            "required_interests": best["required_interests"],
+            "required_hobbies":   best["required_hobbies"],
+        }
+    return None
+
+
+def _call_ollama_career_profile(career_name: str) -> dict | None:
+    """Ask Ollama to generate a career profile for a specific named career."""
+    user_msg = f"Generate a career profile for: {career_name}"
+    try:
+        resp = requests.post(
+            f"{OLLAMA_URL}/api/chat",
+            json={
+                "model": OLLAMA_MODEL,
+                "messages": [
+                    {"role": "system", "content": CAREER_PROFILE_SYSTEM},
+                    {"role": "user",   "content": user_msg},
+                ],
+                "stream": False,
+                "options": {"temperature": 0.6, "num_predict": 500},
+            },
+            timeout=25,
+        )
+        if resp.status_code != 200:
+            return None
+        content = resp.json().get("message", {}).get("content", "").strip()
+        # Parse as single JSON object
+        try:
+            m = re.search(r"\{.*\}", content, re.DOTALL)
+            if m:
+                data = json.loads(m.group(0))
+                if isinstance(data, dict) and "career" in data:
+                    return {
+                        "career":             str(data.get("career", career_name)).strip(),
+                        "description":        str(data.get("description", "")).strip(),
+                        "required_skills":    list(data.get("required_skills", [])),
+                        "required_interests": list(data.get("required_interests", [])),
+                        "required_hobbies":   list(data.get("required_hobbies", [])),
+                    }
+        except Exception:
+            pass
+    except Exception as e:
+        print(f"[CareerDiscovery] career_profile Ollama call failed: {e}")
+    return None
+
+
+def generate_career_profile(career_name: str) -> dict | None:
+    """
+    Generate a profile (skills/interests/hobbies) for a specific named career.
+    Tries Ollama first, then falls back to the curated lookup table.
+    Returns a dict with keys: career, description, required_skills, required_interests, required_hobbies.
+    Returns None only if career is completely unrecognisable.
+    """
+    # Try Ollama (mock server has a handler for career_profile prompts)
+    result = _call_ollama_career_profile(career_name)
+    if result and result.get("required_skills"):
+        print(f"[CareerDiscovery] Ollama generated profile for '{career_name}'.")
+        return result
+
+    # Fall back to curated lookup
+    result = _career_profile_fallback(career_name)
+    if result:
+        print(f"[CareerDiscovery] Rule-based profile for '{career_name}'.")
+        return result
+
+    # Generic last-resort profile so we never completely fail
+    print(f"[CareerDiscovery] No profile found for '{career_name}' — using generic.")
+    return {
+        "career":             career_name,
+        "description":        f"{career_name} professionals combine technical expertise with strong communication and problem-solving skills.",
+        "required_skills":    ["Analytical Thinking", "Communication", "Project Management", "Domain Expertise", "Problem Solving"],
+        "required_interests": ["Professional Development", "Innovation", "Collaboration"],
+        "required_hobbies":   ["Reading Non-Fiction", "Networking", "Traveling"],
+    }
+
+
 # ── Public API ─────────────────────────────────────────────────────────────────
 
 def discover_careers(skills: list, interests: list, hobbies: list) -> list[dict]:

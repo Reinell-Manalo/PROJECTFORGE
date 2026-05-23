@@ -29,6 +29,7 @@ type DiscoveredCareer = {
   required_skills: string[];
   required_interests: string[];
   required_hobbies: string[];
+  already_in_dataset?: boolean;
 };
 
 const EMPTY_COLLECTED: CollectedProfile = { skills: [], interests: [], hobbies: [] };
@@ -733,9 +734,9 @@ export default function Chat() {
                                       </div>
                                     )}
 
-                                    <p className="text-[10px] text-teal-600/70 dark:text-teal-400/60 font-medium flex items-center gap-1 mt-1">
-                                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-500/60" />
-                                      Added to dataset
+                                    <p className="text-[10px] font-medium flex items-center gap-1 mt-1 text-teal-600/70 dark:text-teal-400/60">
+                                      <span className={`inline-block w-1.5 h-1.5 rounded-full ${dc.already_in_dataset ? "bg-amber-400/70" : "bg-teal-500/60"}`} />
+                                      {dc.already_in_dataset ? "Already in dataset" : "Added to dataset"}
                                     </p>
                                   </motion.div>
                                 ))}

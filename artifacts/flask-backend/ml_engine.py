@@ -1,10 +1,13 @@
 import re
 import os
+import threading
 import pandas as pd
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from collections import Counter, defaultdict
+
+_model_lock = threading.Lock()
 
 CSV_PATH = os.path.join(
     os.path.dirname(__file__),
@@ -427,7 +430,7 @@ def reload_model():
     )
 
 
-def append_profiles(discovered_careers: list[dict]) -> int:
+def append_profiles(discovered_careers: list[dict]) -> dict:
     """
     Append synthetic profile rows for newly discovered careers to the CSV and
     update the live in-memory dataframe + TF-IDF model.
@@ -436,70 +439,100 @@ def append_profiles(discovered_careers: list[dict]) -> int:
       career, required_skills, required_interests, required_hobbies
 
     Generates PROFILES_PER_CAREER rows per career with slight skill variations.
-    Returns the number of rows appended.
+    Skips careers that already have >= MIN_PROFILES_TO_SKIP rows in the dataset.
+
+    Returns a dict:
+      {
+        "appended": int,           # number of rows written
+        "skipped_careers": [str],  # career names skipped (already well-represented)
+        "added_careers":   [str],  # career names for which rows were added
+      }
     """
     global _df
 
-    if _df is None:
-        load_model()
+    PROFILES_PER_CAREER  = 10
+    MIN_PROFILES_TO_SKIP = 10   # skip if career already has this many profiles
 
-    PROFILES_PER_CAREER = 10
+    with _model_lock:
+        if _df is None:
+            load_model()
 
-    # Find the current max Profile_ID number
-    existing_ids = _df["Profile_ID"].astype(str).tolist()
-    nums = []
-    for pid in existing_ids:
-        m = re.search(r"\d+", pid)
-        if m:
-            nums.append(int(m.group()))
-    next_id = (max(nums) + 1) if nums else 1301
+        # Build a count of existing profiles per career
+        existing_counts: Counter = Counter()
+        for _, row in _df.iterrows():
+            for c in str(row["Recommended_Careers"]).split(";"):
+                existing_counts[c.strip()] += 1
 
-    new_rows = []
-    for career_dict in discovered_careers:
-        career_name = career_dict.get("career", "").strip()
-        if not career_name:
-            continue
+        # Find the current max Profile_ID number
+        existing_ids = _df["Profile_ID"].astype(str).tolist()
+        nums = []
+        for pid in existing_ids:
+            m = re.search(r"\d+", pid)
+            if m:
+                nums.append(int(m.group()))
+        next_id = (max(nums) + 1) if nums else 1301
 
-        base_skills    = career_dict.get("required_skills", [])
-        base_interests = career_dict.get("required_interests", [])
-        base_hobbies   = career_dict.get("required_hobbies", [])
+        import random as _rnd
+        new_rows = []
+        skipped: list[str] = []
+        added:   list[str] = []
 
-        for i in range(PROFILES_PER_CAREER):
-            import random as _rnd
-            # Vary the skill set slightly per row
-            n_skills    = max(2, len(base_skills) - _rnd.randint(0, 1))
-            n_interests = max(1, len(base_interests) - _rnd.randint(0, 1))
-            n_hobbies   = max(1, len(base_hobbies))
+        for career_dict in discovered_careers:
+            career_name = career_dict.get("career", "").strip()
+            if not career_name:
+                continue
 
-            skills_row    = ", ".join(_rnd.sample(base_skills,    min(n_skills,    len(base_skills))))
-            interests_row = ", ".join(_rnd.sample(base_interests, min(n_interests, len(base_interests))))
-            hobbies_row   = ", ".join(_rnd.sample(base_hobbies,   min(n_hobbies,   len(base_hobbies))))
+            # Dedup: skip careers already well-represented in the dataset
+            if existing_counts.get(career_name, 0) >= MIN_PROFILES_TO_SKIP:
+                print(f"[ML] Skipping '{career_name}' — already has {existing_counts[career_name]} profiles.")
+                skipped.append(career_name)
+                continue
 
-            new_rows.append({
-                "Profile_ID":          f"Prof_{next_id}",
-                "Skills":              skills_row,
-                "Interests":           interests_row,
-                "Hobbies":             hobbies_row,
-                "Recommended_Careers": career_name,
-            })
-            next_id += 1
+            base_skills    = career_dict.get("required_skills", []) or []
+            base_interests = career_dict.get("required_interests", []) or []
+            base_hobbies   = career_dict.get("required_hobbies", []) or []
 
-    if not new_rows:
-        return 0
+            if not base_skills:
+                skipped.append(career_name)
+                continue
 
-    new_df = pd.DataFrame(new_rows)
-    _df = pd.concat([_df, new_df], ignore_index=True)
+            for _ in range(PROFILES_PER_CAREER):
+                n_skills    = max(2, len(base_skills)    - _rnd.randint(0, 1))
+                n_interests = max(1, len(base_interests) - _rnd.randint(0, 1)) if base_interests else 0
+                n_hobbies   = max(1, len(base_hobbies))                         if base_hobbies   else 0
 
-    # Persist to CSV
-    try:
-        _df.to_csv(CSV_PATH, index=False)
-        print(f"[ML] Appended {len(new_rows)} profiles → CSV now has {len(_df)} rows.")
-    except Exception as e:
-        print(f"[ML] Warning: could not write CSV: {e}")
+                skills_row    = ", ".join(_rnd.sample(base_skills,    min(n_skills,    len(base_skills))))
+                interests_row = ", ".join(_rnd.sample(base_interests, min(n_interests, len(base_interests)))) if n_interests else ""
+                hobbies_row   = ", ".join(_rnd.sample(base_hobbies,   min(n_hobbies,   len(base_hobbies))))   if n_hobbies   else ""
 
-    # Hot-reload TF-IDF
-    reload_model()
-    return len(new_rows)
+                new_rows.append({
+                    "Profile_ID":          f"Prof_{next_id}",
+                    "Skills":              skills_row,
+                    "Interests":           interests_row,
+                    "Hobbies":             hobbies_row,
+                    "Recommended_Careers": career_name,
+                })
+                next_id += 1
+
+            added.append(career_name)
+
+        if not new_rows:
+            return {"appended": 0, "skipped_careers": skipped, "added_careers": added}
+
+        new_df = pd.DataFrame(new_rows)
+        _df = pd.concat([_df, new_df], ignore_index=True)
+
+        # Persist to CSV
+        try:
+            _df.to_csv(CSV_PATH, index=False)
+            print(f"[ML] Appended {len(new_rows)} profiles → CSV now has {len(_df)} rows.")
+        except Exception as e:
+            print(f"[ML] Warning: could not write CSV: {e}")
+
+        # Hot-reload TF-IDF (still inside lock so _df is stable during rebuild)
+        reload_model()
+
+    return {"appended": len(new_rows), "skipped_careers": skipped, "added_careers": added}
 
 
 def predict_careers(

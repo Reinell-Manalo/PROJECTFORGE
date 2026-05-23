@@ -674,16 +674,22 @@ def chat():
             print(f"[Discovery] Failed: {exc}")
 
         # Persist new profiles to CSV + hot-reload ML in background thread
+        # Track which careers were skipped (already in dataset) so frontend can reflect it
+        _skipped_careers: list[str] = []
+
         if discovered:
-            def _bg_append(careers):
+            def _bg_append(careers, skipped_out):
                 try:
-                    n = append_profiles(careers)
-                    print(f"[Discovery] Appended {n} profiles to dataset.")
+                    result = append_profiles(careers)
+                    skipped_out.extend(result.get("skipped_careers", []))
+                    print(f"[Discovery] Added {result['appended']} rows. "
+                          f"Skipped: {result['skipped_careers']}. Added: {result['added_careers']}.")
                 except Exception as e:
                     print(f"[Discovery] Append error: {e}")
 
-            t = threading.Thread(target=_bg_append, args=(discovered,), daemon=True)
+            t = threading.Thread(target=_bg_append, args=(discovered, _skipped_careers), daemon=True)
             t.start()
+            t.join(timeout=8)  # wait up to 8s so skipped info is available in response
 
         # Generate results response
         result_response = (llm.respond_with_results(session_id, predictions, collected) if use_llm else None) \
@@ -692,6 +698,10 @@ def chat():
 
         # Send both messages joined
         full_response = f"{ack}\n\n{result_response}"
+
+        # Tag each discovered career with whether it was already in the dataset
+        for dc in discovered:
+            dc["already_in_dataset"] = dc.get("career", "") in _skipped_careers
 
         return jsonify({
             "response":          full_response,

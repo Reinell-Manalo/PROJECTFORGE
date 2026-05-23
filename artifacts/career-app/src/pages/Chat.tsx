@@ -221,6 +221,7 @@ export default function Chat() {
   const [predictions, setPredictions] = useState<EnrichedCareerMatch[] | null>(null);
   const [hasStarted, setHasStarted] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [isReadOnly, setIsReadOnly] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -355,12 +356,23 @@ export default function Chat() {
         )}
       </AnimatePresence>
 
-      {/* Desktop sidebar */}
-      <div className="hidden md:flex">
-        <Sidebar sessions={sessions} activeId={activeSessionId}
-          onNewChat={startNewChat} onSelect={loadSession} onDelete={handleDeleteSession}
-        />
-      </div>
+      {/* Desktop sidebar — animated slide */}
+      <AnimatePresence initial={false}>
+        {desktopSidebarOpen && (
+          <motion.div
+            key="desktop-sidebar"
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 256, opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={{ type: "spring", damping: 30, stiffness: 280 }}
+            className="hidden md:flex flex-shrink-0 overflow-hidden"
+          >
+            <Sidebar sessions={sessions} activeId={activeSessionId}
+              onNewChat={startNewChat} onSelect={loadSession} onDelete={handleDeleteSession}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main area */}
       <div className="flex-1 flex flex-col overflow-hidden">
@@ -369,13 +381,22 @@ export default function Chat() {
         <header className="flex-none bg-white/80 dark:bg-card/60 backdrop-blur-md border-b border-border/25 z-10 px-5 py-3.5 shadow-[0_1px_12px_rgba(10,77,146,0.06)]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Button
-                variant="ghost" size="icon"
-                className="md:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
+              {/* Mobile toggle */}
+              <button
+                className="md:hidden h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all"
                 onClick={() => setSidebarOpen(true)}
               >
                 <Menu className="w-4 h-4" />
-              </Button>
+              </button>
+
+              {/* Desktop toggle */}
+              <button
+                className="hidden md:flex h-8 w-8 items-center justify-center rounded-lg border border-border/40 bg-white/60 dark:bg-card/60 text-muted-foreground hover:text-foreground hover:border-primary/30 transition-all"
+                onClick={() => setDesktopSidebarOpen((v) => !v)}
+                title={desktopSidebarOpen ? "Hide sidebar" : "Show sidebar"}
+              >
+                <Menu className="w-4 h-4" />
+              </button>
 
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl flex items-center justify-center gradient-blue shadow-md flex-shrink-0">

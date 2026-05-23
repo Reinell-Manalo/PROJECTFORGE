@@ -1,0 +1,11 @@
+{
+  "base_model": "gpt2",
+  "training_examples": 2000,
+  "csv_profiles": 1300,
+  "epochs": 3,
+  "block_size": 256,
+  "special_tokens": [
+    "<|profile|>",
+    "<|career|>"
+  ]
+}

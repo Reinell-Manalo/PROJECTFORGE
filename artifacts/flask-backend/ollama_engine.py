@@ -11,7 +11,7 @@ _histories: dict = defaultdict(list)
 _predictions: dict = {}
 
 PERSONA = (
-    "You are CareerAI, a warm and insightful career advisor chatbot. "
+    "You are PROJECT FORGE, a sharp and insightful career intelligence engine. "
     "You help users discover ideal career paths by learning about their skills, interests, and hobbies. "
     "Rules: respond in 1-3 natural sentences only, no bullet points, no markdown, no asterisks. "
     "Always mention specific things the user said — never give a generic reply."
@@ -73,7 +73,7 @@ def greet(session_id: str) -> str | None:
     system = (
         f"{PERSONA} "
         "This is the very start of the conversation. "
-        "Greet the user warmly as CareerAI and ask for their top skills. "
+        "Greet the user warmly as PROJECT FORGE and ask for their top skills. "
         "Give 3-4 skill examples like: Python, Project Management, Graphic Design, Public Speaking."
     )
     return _call([{"role": "system", "content": system}])

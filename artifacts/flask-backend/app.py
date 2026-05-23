@@ -70,7 +70,7 @@ def predict_careers(skills: list, interests: list, hobbies: list, top_n: int = 5
 # ── Fallback templates (used when Ollama is not running) ─────────────────────
 
 GREETING_FALLBACK = (
-    "Hello! I'm CareerAI, your personal career advisor. "
+    "Hello! I'm **PROJECT FORGE** — your Future Occupation & Role Guidance Engine. "
     "I can help you in two ways:\n\n"
     "**A)** Discover which careers best match your skills, interests, and hobbies\n"
     "**B)** Find out what skills and traits are typically needed for a specific career you have in mind\n\n"

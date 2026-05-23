@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Send, RefreshCw, Bot, User, Sparkles, Trophy,
-  Plus, MessageSquare, Menu, X, Trash2,
+  Plus, MessageSquare, Menu, X, Trash2, Sun, Moon,
 } from "lucide-react";
 import { CareerMatch, ChatMessageInputState, CollectedProfile } from "@workspace/api-client-react";
 import {
@@ -24,6 +24,51 @@ type EnrichedCareerMatch = CareerMatch & {
 
 const EMPTY_COLLECTED: CollectedProfile = { skills: [], interests: [], hobbies: [] };
 
+/* ── Theme hook ──────────────────────────────────────────────────────────────── */
+function useTheme() {
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    if (typeof window === "undefined") return "dark";
+    return (localStorage.getItem("forge-theme") as "dark" | "light") ?? "dark";
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    localStorage.setItem("forge-theme", theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
+  return { theme, toggleTheme };
+}
+
+/* ── Simple inline markdown renderer ────────────────────────────────────────── */
+function renderMarkdown(text: string): React.ReactNode[] {
+  const lines = text.split("\n");
+  return lines.map((line, li) => {
+    // Split on **bold** and *italic* patterns
+    const parts: React.ReactNode[] = [];
+    const regex = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
+    let last = 0;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(line)) !== null) {
+      if (match.index > last) parts.push(line.slice(last, match.index));
+      if (match[0].startsWith("**")) {
+        parts.push(<strong key={`b-${li}-${match.index}`}>{match[2]}</strong>);
+      } else {
+        parts.push(<em key={`i-${li}-${match.index}`}>{match[3]}</em>);
+      }
+      last = match.index + match[0].length;
+    }
+    if (last < line.length) parts.push(line.slice(last));
+    return (
+      <span key={li}>
+        {parts}
+        {li < lines.length - 1 && <br />}
+      </span>
+    );
+  });
+}
+
+/* ── Utilities ───────────────────────────────────────────────────────────────── */
 function formatDate(iso: string) {
   const d = new Date(iso);
   const now = new Date();
@@ -35,6 +80,7 @@ function formatDate(iso: string) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/* ── Typing indicator ────────────────────────────────────────────────────────── */
 function TypingIndicator() {
   return (
     <motion.div
@@ -43,7 +89,9 @@ function TypingIndicator() {
       className="flex gap-3 max-w-[85%]"
     >
       <Avatar className="w-8 h-8 border border-border/80 shadow-sm flex-shrink-0">
-        <AvatarFallback className="bg-card text-white"><Bot className="w-4 h-4" /></AvatarFallback>
+        <AvatarFallback className="bg-card text-foreground">
+          <Bot className="w-4 h-4" />
+        </AvatarFallback>
       </Avatar>
       <div className="bg-card border border-border/50 rounded-2xl rounded-tl-sm px-4 py-4 shadow-sm flex items-center gap-1.5 h-[46px]">
         {[0, 0.2, 0.4].map((delay, i) => (
@@ -59,6 +107,7 @@ function TypingIndicator() {
   );
 }
 
+/* ── Sidebar ─────────────────────────────────────────────────────────────────── */
 interface SidebarProps {
   sessions: ChatSession[];
   activeId: string;
@@ -70,15 +119,24 @@ interface SidebarProps {
 
 function Sidebar({ sessions, activeId, onNewChat, onSelect, onDelete, onClose }: SidebarProps) {
   return (
-    <div className="flex flex-col h-full bg-[#0d1117] border-r border-border/40 w-64 flex-shrink-0">
+    <div className="flex flex-col h-full bg-[#f0f5fb] dark:bg-[#010e1f] border-r border-border/40 w-64 flex-shrink-0">
       {/* Sidebar header */}
       <div className="flex items-center justify-between px-4 py-4 border-b border-border/40">
-        <div className="flex items-center gap-2 text-white font-semibold text-sm">
-          <Sparkles className="w-4 h-4 text-primary" />
-          CareerAI
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded flex items-center justify-center bg-primary/20 flex-shrink-0">
+            <Sparkles className="w-3.5 h-3.5 text-primary" />
+          </div>
+          <span className="forge-title font-black text-[11px] text-foreground tracking-widest truncate">
+            PROJECT FORGE
+          </span>
         </div>
         {onClose && (
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-white" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+          >
             <X className="w-4 h-4" />
           </Button>
         )}
@@ -92,7 +150,7 @@ function Sidebar({ sessions, activeId, onNewChat, onSelect, onDelete, onClose }:
           variant="ghost"
         >
           <Plus className="w-4 h-4" />
-          New Chat
+          New Session
         </Button>
       </div>
 
@@ -100,7 +158,7 @@ function Sidebar({ sessions, activeId, onNewChat, onSelect, onDelete, onClose }:
       <div className="flex-1 overflow-y-auto px-2 py-1 space-y-0.5">
         {sessions.length === 0 && (
           <p className="text-xs text-muted-foreground text-center mt-8 px-4">
-            Your chats will appear here
+            Your sessions will appear here
           </p>
         )}
         {sessions.map((session) => {
@@ -112,8 +170,8 @@ function Sidebar({ sessions, activeId, onNewChat, onSelect, onDelete, onClose }:
               key={session.id}
               className={`group relative flex items-start gap-2 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
                 isActive
-                  ? "bg-primary/10 text-white"
-                  : "text-muted-foreground hover:bg-white/5 hover:text-white"
+                  ? "bg-primary/10 text-foreground"
+                  : "text-muted-foreground hover:bg-black/5 dark:hover:bg-white/5 hover:text-foreground"
               }`}
               onClick={() => onSelect(session.id)}
             >
@@ -127,7 +185,7 @@ function Sidebar({ sessions, activeId, onNewChat, onSelect, onDelete, onClose }:
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-5 w-5 opacity-0 group-hover:opacity-100 flex-shrink-0 text-muted-foreground hover:text-red-400 transition-opacity"
+                className="h-5 w-5 opacity-0 group-hover:opacity-100 flex-shrink-0 text-muted-foreground hover:text-red-500 transition-opacity"
                 onClick={(e) => { e.stopPropagation(); onDelete(session.id); }}
               >
                 <Trash2 className="w-3 h-3" />
@@ -140,7 +198,9 @@ function Sidebar({ sessions, activeId, onNewChat, onSelect, onDelete, onClose }:
   );
 }
 
+/* ── Main Chat page ──────────────────────────────────────────────────────────── */
 export default function Chat() {
+  const { theme, toggleTheme } = useTheme();
   const { sessions, upsertSession, deleteSession } = useChatSessions();
   const [activeSessionId, setActiveSessionId] = useState<string>(() => generateSessionId());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -161,7 +221,6 @@ export default function Chat() {
 
   useEffect(() => { scrollToBottom(); }, [messages, sendMessageMutation.isPending, scrollToBottom]);
 
-  // Auto-save current session whenever state changes
   useEffect(() => {
     if (!hasStarted) return;
     const session: ChatSession = {
@@ -177,7 +236,6 @@ export default function Chat() {
     upsertSession(session);
   }, [messages, collected, predictions, chatState]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Initial greeting
   useEffect(() => {
     if (!hasStarted && !isReadOnly) {
       setHasStarted(true);
@@ -267,13 +325,12 @@ export default function Chat() {
 
   const handleDeleteSession = useCallback((id: string) => {
     deleteSession(id);
-    if (id === activeSessionId) {
-      startNewChat();
-    }
+    if (id === activeSessionId) startNewChat();
   }, [deleteSession, activeSessionId, startNewChat]);
 
   return (
     <div className="flex h-[100dvh] bg-background text-foreground overflow-hidden">
+
       {/* Mobile sidebar overlay */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -305,7 +362,7 @@ export default function Chat() {
         )}
       </AnimatePresence>
 
-      {/* Desktop sidebar — always visible */}
+      {/* Desktop sidebar */}
       <div className="hidden md:flex">
         <Sidebar
           sessions={sessions}
@@ -318,52 +375,80 @@ export default function Chat() {
 
       {/* Main area */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
-        <header className="flex-none border-b border-border/50 bg-card/50 backdrop-blur-sm z-10 px-4 py-3 shadow-sm">
+
+        {/* ── Header ── */}
+        <header className="flex-none border-b border-border/50 bg-card/60 backdrop-blur-sm z-10 px-4 py-3 shadow-sm">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               {/* Mobile sidebar toggle */}
               <Button
                 variant="ghost"
                 size="icon"
-                className="md:hidden h-8 w-8 text-muted-foreground hover:text-white"
+                className="md:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
                 onClick={() => setSidebarOpen(true)}
               >
                 <Menu className="w-4 h-4" />
               </Button>
-              <div className="flex items-center gap-2">
-                <div className="bg-primary/20 p-1.5 rounded-lg text-primary">
-                  <Sparkles className="w-4 h-4" />
+
+              {/* Brand mark */}
+              <div className="flex items-center gap-2.5">
+                <div className="bg-primary/15 dark:bg-primary/20 p-1.5 rounded-lg">
+                  <Sparkles className="w-4 h-4 text-primary" />
                 </div>
                 <div>
-                  <h1 className="text-base font-bold tracking-tight text-white leading-tight">CareerAI</h1>
-                  <p className="text-[10px] text-muted-foreground font-medium">Your personal career architect</p>
+                  {/* PROJECT FORGE : subtitle — one visual unit */}
+                  <div className="flex items-baseline flex-wrap gap-x-1 leading-none">
+                    <span className="forge-title font-black text-[13px] tracking-widest text-foreground uppercase">
+                      PROJECT FORGE
+                    </span>
+                    <span className="text-[11px] font-semibold text-primary">:</span>
+                    <span className="text-[9.5px] font-medium text-muted-foreground tracking-wide hidden sm:inline">
+                      Future Occupation &amp; Role Guidance Engine
+                    </span>
+                  </div>
+                  <p className="text-[9px] text-muted-foreground/70 mt-0.5 sm:hidden">
+                    Career Intelligence Engine
+                  </p>
                 </div>
               </div>
             </div>
 
+            {/* Header actions */}
             <div className="flex items-center gap-2">
               {isReadOnly && (
-                <span className="text-[11px] text-muted-foreground bg-card border border-border/50 px-2 py-1 rounded-full">
-                  Viewing past chat
+                <span className="hidden sm:inline text-[11px] text-muted-foreground bg-muted border border-border/50 px-2 py-1 rounded-full">
+                  Viewing past session
                 </span>
               )}
+
+              {/* Dark / Light toggle */}
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleTheme}
+                className="h-8 w-8 text-muted-foreground hover:text-foreground rounded-lg border border-border/50 hover:bg-muted"
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              >
+                {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </Button>
+
               <Button
                 variant="outline"
                 size="sm"
                 onClick={startNewChat}
-                className="text-muted-foreground hover:text-white border-border/50 hover:bg-card h-8 text-xs"
+                className="text-muted-foreground hover:text-foreground border-border/50 hover:bg-muted h-8 text-xs"
               >
                 <Plus className="w-3.5 h-3.5 mr-1.5" />
-                New Chat
+                New
               </Button>
             </div>
           </div>
         </header>
 
-        {/* Content: chat + results panel */}
+        {/* Content: chat + results */}
         <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
-          {/* Chat area */}
+
+          {/* ── Chat area ── */}
           <div className="flex-1 flex flex-col overflow-hidden">
             <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
               <AnimatePresence initial={false}>
@@ -377,9 +462,13 @@ export default function Chat() {
                   >
                     <Avatar className={`w-8 h-8 border shadow-sm flex-shrink-0 ${msg.role === "user" ? "border-primary/30" : "border-border/80"}`}>
                       {msg.role === "user" ? (
-                        <AvatarFallback className="bg-primary/10 text-primary"><User className="w-3.5 h-3.5" /></AvatarFallback>
+                        <AvatarFallback className="bg-primary/10 text-primary">
+                          <User className="w-3.5 h-3.5" />
+                        </AvatarFallback>
                       ) : (
-                        <AvatarFallback className="bg-card text-white"><Bot className="w-3.5 h-3.5" /></AvatarFallback>
+                        <AvatarFallback className="bg-card text-foreground">
+                          <Bot className="w-3.5 h-3.5" />
+                        </AvatarFallback>
                       )}
                     </Avatar>
                     <div
@@ -389,7 +478,7 @@ export default function Chat() {
                           : "bg-card text-card-foreground border border-border/50 rounded-tl-sm"
                       }`}
                     >
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      <p className="whitespace-pre-wrap leading-relaxed">{renderMarkdown(msg.content)}</p>
                     </div>
                   </motion.div>
                 ))}
@@ -408,7 +497,7 @@ export default function Chat() {
                     className="rounded-full px-6 bg-primary hover:bg-primary/90 text-primary-foreground text-sm"
                   >
                     <Plus className="w-4 h-4 mr-2" />
-                    Start New Chat
+                    Start New Session
                   </Button>
                 </div>
               ) : (
@@ -418,7 +507,7 @@ export default function Chat() {
                       value={inputValue}
                       onChange={(e) => setInputValue(e.target.value)}
                       onKeyDown={handleKeyDown}
-                      placeholder={chatState === "done" ? "Type 'start over' or click New Chat" : "Type your response..."}
+                      placeholder={chatState === "done" ? "Type 'start over' or click New" : "Type your response..."}
                       disabled={sendMessageMutation.isPending}
                       className="flex-1 bg-card/80 border-border/50 focus-visible:ring-primary/50 text-[14px] h-11 shadow-sm rounded-xl px-4"
                       autoFocus
@@ -441,10 +530,10 @@ export default function Chat() {
                       <Button
                         onClick={startNewChat}
                         variant="secondary"
-                        className="rounded-full px-5 bg-card border border-border hover:bg-muted text-white text-sm h-8"
+                        className="rounded-full px-5 bg-muted border border-border hover:bg-muted/80 text-foreground text-sm h-8"
                       >
                         <RefreshCw className="w-3.5 h-3.5 mr-2" />
-                        Start New Chat
+                        Start New Session
                       </Button>
                     </motion.div>
                   )}
@@ -453,7 +542,7 @@ export default function Chat() {
             </div>
           </div>
 
-          {/* Results panel */}
+          {/* ── Results panel ── */}
           <AnimatePresence>
             {predictions && predictions.length > 0 && (
               <motion.div
@@ -464,13 +553,14 @@ export default function Chat() {
                 className="flex-none bg-card border-l border-border/50 overflow-y-auto shadow-2xl z-10"
               >
                 <div className="p-5 space-y-5">
-                  <div>
-                    <h2 className="text-lg font-bold tracking-tight text-white flex items-center gap-2">
-                      <Sparkles className="w-5 h-5 text-primary" />
+                  {/* Results header */}
+                  <div className="border-b border-border/40 pb-4">
+                    <h2 className="text-base font-bold tracking-tight text-foreground flex items-center gap-2">
+                      <Trophy className="w-4 h-4 text-primary" />
                       Career Matches
                     </h2>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Matched against 1,000 real career profiles
+                    <p className="text-[10px] text-muted-foreground mt-1 forge-title tracking-wider">
+                      PROJECT FORGE · 1,300 profiles · 50 career paths
                     </p>
                   </div>
 
@@ -487,8 +577,8 @@ export default function Chat() {
                           transition={{ delay: index * 0.1 + 0.2, duration: 0.4 }}
                           className={`relative rounded-xl border p-4 ${
                             isTop
-                              ? "bg-primary/5 border-primary/40 shadow-[0_0_20px_rgba(59,130,246,0.08)]"
-                              : "bg-background/40 border-border/40"
+                              ? "bg-primary/5 border-primary/40 shadow-[0_0_20px_rgba(10,77,146,0.12)]"
+                              : "bg-background/60 border-border/40"
                           }`}
                         >
                           {isTop && (
@@ -500,7 +590,7 @@ export default function Chat() {
                           )}
 
                           <div className="flex justify-between items-start mb-2">
-                            <h3 className={`font-semibold leading-tight ${isTop ? "text-base text-white" : "text-sm text-white/90"}`}>
+                            <h3 className={`font-semibold leading-tight ${isTop ? "text-base text-foreground" : "text-sm text-foreground/90"}`}>
                               {match.career}
                             </h3>
                             <span className={`font-bold text-base ml-2 ${isTop ? "text-primary" : "text-muted-foreground"}`}>
@@ -508,27 +598,31 @@ export default function Chat() {
                             </span>
                           </div>
 
+                          {/* Match bar */}
                           <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden mb-3">
                             <motion.div
                               initial={{ width: 0 }}
                               animate={{ width: `${match.match_percentage}%` }}
                               transition={{ duration: 0.9, delay: index * 0.1 + 0.4, ease: "easeOut" }}
-                              className={`h-full rounded-full ${isTop ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.5)]" : "bg-primary/60"}`}
+                              className={`h-full rounded-full ${
+                                isTop
+                                  ? "bg-primary shadow-[0_0_8px_rgba(10,77,146,0.5)]"
+                                  : "bg-primary/60"
+                              }`}
                             />
                           </div>
 
-                          {/* CSV-sourced context */}
                           {(commonSkills.length > 0 || commonInterests.length > 0) && (
                             <div className="space-y-1">
                               {commonSkills.length > 0 && (
                                 <p className="text-[11px] text-muted-foreground">
-                                  <span className="text-white/60 font-medium">Common skills:</span>{" "}
+                                  <span className="text-foreground/60 font-medium">Skills:</span>{" "}
                                   {commonSkills.join(", ")}
                                 </p>
                               )}
                               {commonInterests.length > 0 && (
                                 <p className="text-[11px] text-muted-foreground">
-                                  <span className="text-white/60 font-medium">Common interests:</span>{" "}
+                                  <span className="text-foreground/60 font-medium">Interests:</span>{" "}
                                   {commonInterests.join(", ")}
                                 </p>
                               )}
@@ -536,7 +630,7 @@ export default function Chat() {
                           )}
 
                           <p className="text-[10px] text-muted-foreground mt-2">
-                            From {match.profile_count} matching profiles in dataset
+                            From {match.profile_count} matching profiles
                           </p>
                         </motion.div>
                       );

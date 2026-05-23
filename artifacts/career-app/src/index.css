@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=Orbitron:wght@700;900&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
@@ -50,101 +50,100 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* ── Light mode (default :root) ─────────────────────────────────────────────── */
 :root {
-  --button-outline: rgba(255,255,255, .10);
-  --badge-outline: rgba(255,255,255, .05);
-
+  --button-outline: rgba(10, 77, 146, 0.12);
+  --badge-outline: rgba(10, 77, 146, 0.06);
   --opaque-button-border-intensity: 9;
+  --elevate-1: rgba(10, 77, 146, 0.04);
+  --elevate-2: rgba(10, 77, 146, 0.08);
 
-  --elevate-1: rgba(255,255,255, .04);
-  --elevate-2: rgba(255,255,255, .09);
+  /* Palette: #001F3F #0A4D92 #1B6F9A #4B8BBE */
+  --background:          210 50% 97%;
+  --foreground:          210 100% 12%;   /* #001F3F */
 
-  --background: 223 47% 11%;
-  --foreground: 0 0% 100%;
+  --border:              210 35% 83%;
+  --input:               210 35% 88%;
+  --ring:                212 87% 30%;   /* #0A4D92 */
 
-  --border: 223 40% 20%;
+  --card:                0 0% 100%;
+  --card-foreground:     210 100% 12%;
+  --card-border:         210 35% 88%;
 
-  --card: 223 47% 14%;
-  --card-foreground: 0 0% 100%;
-  --card-border: 223 40% 20%;
+  --popover:             0 0% 100%;
+  --popover-foreground:  210 100% 12%;
+  --popover-border:      210 35% 88%;
 
-  --popover: 223 47% 14%;
-  --popover-foreground: 0 0% 100%;
-  --popover-border: 223 40% 20%;
+  --primary:             212 87% 30%;   /* #0A4D92 */
+  --primary-foreground:  0 0% 100%;
 
-  --primary: 217 91% 60%;
-  --primary-foreground: 0 0% 100%;
+  --secondary:           210 40% 92%;
+  --secondary-foreground:210 100% 12%;
 
-  --secondary: 223 40% 20%;
-  --secondary-foreground: 0 0% 100%;
+  --muted:               210 35% 93%;
+  --muted-foreground:    210 20% 48%;
 
-  --muted: 223 40% 20%;
-  --muted-foreground: 215 20.2% 65.1%;
+  --accent:              202 70% 36%;   /* #1B6F9A */
+  --accent-foreground:   0 0% 100%;
 
-  --accent: 217 91% 60%;
-  --accent-foreground: 0 0% 100%;
-
-  --destructive: 0 62.8% 30.6%;
+  --destructive:         0 84% 58%;
   --destructive-foreground: 0 0% 100%;
-
-  --input: 223 40% 25%;
-  --ring: 217 91% 60%;
 
   --app-font-sans: 'Inter', sans-serif;
-  --app-font-serif: 'Playfair Display', serif;
+  --app-font-serif: Georgia, serif;
   --app-font-mono: Menlo, monospace;
-  
   --radius: 0.75rem;
-  
-  --sidebar-primary-border: hsl(var(--sidebar-primary));
-  --sidebar-accent-border: hsl(var(--sidebar-accent));
-  --primary-border: hsl(var(--primary));
-  --secondary-border: hsl(var(--secondary));
-  --muted-border: hsl(var(--muted));
-  --accent-border: hsl(var(--accent));
-  --destructive-border: hsl(var(--destructive));
+
+  --primary-border:    hsl(var(--primary));
+  --secondary-border:  hsl(var(--secondary));
+  --muted-border:      hsl(var(--muted));
+  --accent-border:     hsl(var(--accent));
+  --destructive-border:hsl(var(--destructive));
 }
 
+/* ── Dark mode (.dark on <html>) ────────────────────────────────────────────── */
 .dark {
-  /* Same as root since we default to dark navy theme */
-  --button-outline: rgba(255,255,255, .10);
-  --badge-outline: rgba(255,255,255, .05);
-
+  --button-outline: rgba(75, 139, 190, 0.15);
+  --badge-outline: rgba(75, 139, 190, 0.08);
   --opaque-button-border-intensity: 9;
+  --elevate-1: rgba(75, 139, 190, 0.04);
+  --elevate-2: rgba(75, 139, 190, 0.09);
 
-  --elevate-1: rgba(255,255,255, .04);
-  --elevate-2: rgba(255,255,255, .09);
+  --background:          210 100% 12%;  /* #001F3F */
+  --foreground:          0 0% 98%;
 
-  --background: 223 47% 11%;
-  --foreground: 0 0% 100%;
+  --border:              212 55% 22%;
+  --input:               212 55% 20%;
+  --ring:                210 45% 52%;   /* #4B8BBE */
 
-  --border: 223 40% 20%;
+  --card:                212 80% 16%;
+  --card-foreground:     0 0% 98%;
+  --card-border:         212 55% 22%;
 
-  --card: 223 47% 14%;
-  --card-foreground: 0 0% 100%;
-  --card-border: 223 40% 20%;
+  --popover:             212 80% 16%;
+  --popover-foreground:  0 0% 98%;
+  --popover-border:      212 55% 22%;
 
-  --popover: 223 47% 14%;
-  --popover-foreground: 0 0% 100%;
-  --popover-border: 223 40% 20%;
+  --primary:             212 87% 45%;   /* brighter #0A4D92 variant for dark bg */
+  --primary-foreground:  0 0% 100%;
 
-  --primary: 217 91% 60%;
-  --primary-foreground: 0 0% 100%;
+  --secondary:           212 55% 20%;
+  --secondary-foreground:0 0% 98%;
 
-  --secondary: 223 40% 20%;
-  --secondary-foreground: 0 0% 100%;
+  --muted:               212 55% 18%;
+  --muted-foreground:    210 35% 60%;   /* #4B8BBE-ish */
 
-  --muted: 223 40% 20%;
-  --muted-foreground: 215 20.2% 65.1%;
+  --accent:              202 70% 36%;   /* #1B6F9A */
+  --accent-foreground:   0 0% 100%;
 
-  --accent: 217 91% 60%;
-  --accent-foreground: 0 0% 100%;
+  --destructive:         0 62.8% 30.6%;
+  --destructive-foreground: 0 0% 98%;
 
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 0 0% 100%;
-
-  --input: 223 40% 25%;
-  --ring: 217 91% 60%;
+  --primary-border:    hsl(var(--primary));
+  --secondary-border:  hsl(var(--secondary));
+  --muted-border:      hsl(var(--muted));
+  --accent-border:     hsl(var(--accent));
+  --destructive-border:hsl(var(--destructive));
 }
 
 @layer base {
@@ -155,4 +154,10 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+}
+
+/* PROJECT FORGE brand font */
+.forge-title {
+  font-family: 'Orbitron', 'Inter', sans-serif;
+  letter-spacing: 0.12em;
 }

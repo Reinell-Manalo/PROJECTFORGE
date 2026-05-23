@@ -90,13 +90,13 @@ def _generate(system: str, user_msg: str) -> str:
     # ── Greeting ──────────────────────────────────────────────────────────────
     if "very start of the conversation" in s or "greet the user" in s:
         openers = [
-            "Hey there! I'm CareerAI, your personal career advisor.",
-            "Hello! Great to meet you — I'm CareerAI.",
-            "Hi! I'm CareerAI, here to help you find your ideal career path.",
+            "Hey! I'm **PROJECT FORGE** — your Future Occupation & Role Guidance Engine.",
+            "Hello! I'm **PROJECT FORGE**, your career intelligence engine.",
+            "Hi! I'm **PROJECT FORGE**, here to help you find your ideal career path.",
         ]
         return (
             f"{random.choice(openers)} I match your profile against a database "
-            "of 1,000 real career profiles. I can help you in two ways:\n\n"
+            "of 1,300 real career profiles across 50 career paths. I can help you in two ways:\n\n"
             "**A)** Discover which careers best match your skills, interests, and hobbies\n"
             "**B)** Find out what skills and traits are typically needed for a specific career you have in mind\n\n"
             "Which would you prefer? (Type **A** or **B**, or just tell me the career you're aiming for!)"
